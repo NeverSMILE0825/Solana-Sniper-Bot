@@ -136,7 +136,7 @@
   <div class="app">
     <header>
       <div class="brand">SNIPER</div>
-      <div class="pill" title="Selective, Scalper, and Launch are paper experiments. They are not recovered wallet code, and this process sends no transactions.">SIMULATION</div>
+      <div class="pill" title="Top 1, Top 2, and Top 3 are paper experiments. They are not the wallets' code, and this process sends no transactions.">SIMULATION</div>
       <div id="mode" class="pill">CONSERVATIVE</div>
       <div id="regime" class="chip">READING</div>
       <div id="dot" class="dot" title="Journal freshness"></div>
@@ -459,7 +459,7 @@
     function bookTable(r) {
       const tokens = r.tokens.filter((token) => botFilter === "all" || token.mode === botFilter);
       if (!tokens.length) {
-        return `<div class="empty">No simulated trades for this book yet. Mine spends about 0.5 SOL on a coin that is already moving. Selective, Scalper, and Launch use the smaller paper sizes from the research spec.</div>`;
+        return `<div class="empty">No simulated trades for this book yet. Mine spends about 0.5 SOL on a coin that is already moving. Top 1, Top 2, and Top 3 use the smaller paper sizes from the research spec.</div>`;
       }
       const names = Object.fromEntries((latest.desk.bots || []).map((bot) => [bot.id, bot.name]));
       const body = tokens.map((token) => `

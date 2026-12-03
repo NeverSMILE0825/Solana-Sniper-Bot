@@ -1175,7 +1175,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
 
   log(
     cfg.mode === "scalping"
-      ? "Paper books: Mine, Selective, Scalper, Launch. This process never sends a transaction."
+      ? "Paper books: Mine, Top 1, Top 2, Top 3. This process never sends a transaction."
       : `Simulation mode: ${cfg.mode}. This process never sends a transaction.`,
   );
   if (cfg.liveFlag) log("LIVE=true is ignored. Live sending is not implemented.");

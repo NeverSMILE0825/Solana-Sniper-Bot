@@ -23,7 +23,7 @@ export interface LabProfile {
 export const LAB_PROFILES: LabProfile[] = [
   {
     id: "selective",
-    label: "Selective",
+    label: "Top 1",
     orderLamports: 50_000_000n,
     maxPositions: 1,
     sessionLossLamports: 100_000_000n,
@@ -42,7 +42,7 @@ export const LAB_PROFILES: LabProfile[] = [
   },
   {
     id: "scalper",
-    label: "Scalper",
+    label: "Top 2",
     orderLamports: 20_000_000n,
     maxPositions: 2,
     sessionLossLamports: 100_000_000n,
@@ -61,7 +61,7 @@ export const LAB_PROFILES: LabProfile[] = [
   },
   {
     id: "launch_risk",
-    label: "Launch",
+    label: "Top 3",
     orderLamports: 10_000_000n,
     maxPositions: 1,
     sessionLossLamports: 100_000_000n,

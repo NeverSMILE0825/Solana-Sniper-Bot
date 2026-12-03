@@ -342,9 +342,9 @@ function asPosition(position: Record<string, unknown>): Position {
 
 const BOTS = [
   { id: "scalping", name: "Mine", detail: "Confidence size around 0.5 SOL. Clipped sells, runner kept." },
-  { id: "selective", name: "Selective", detail: "0.05 SOL after 5 buyers and 3s of net buying. Half off at +8%, flat by 15s." },
-  { id: "scalper", name: "Scalper", detail: "0.02 SOL. Half off at +4%, flat by 3s. Two positions." },
-  { id: "launch_risk", name: "Launch", detail: "0.01 SOL after the first trade. Full exit at +6%, −3%, or 2s." },
+  { id: "selective", name: "Top 1", detail: "0.05 SOL after 5 buyers and 3s of net buying. Half off at +8%, flat by 15s." },
+  { id: "scalper", name: "Top 2", detail: "0.02 SOL. Half off at +4%, flat by 3s. Two positions." },
+  { id: "launch_risk", name: "Top 3", detail: "0.01 SOL after the first trade. Full exit at +6%, −3%, or 2s." },
 ];
 
 function botName(id: string): string {
