@@ -63,6 +63,11 @@ export interface TokenRow {
   feeKnown: boolean;
   topHolderPct: string;
   fills: string;
+  mode: string;
+  mayhem: boolean;
+  sameSlotBuyers: number;
+  leadSoldAtEntry: boolean;
+  safetyChecked: boolean;
 }
 
 export interface ReportModel {
@@ -163,6 +168,11 @@ function rowFor(position: Position, now: number, extraPriority: bigint): TokenRo
     feeKnown: position.feeKnown,
     topHolderPct: (position.topHolderBps / 100).toFixed(2),
     fills: fillsText(position),
+    mode: position.mode || "conservative",
+    mayhem: position.mayhem,
+    sameSlotBuyers: position.sameSlotBuyers,
+    leadSoldAtEntry: position.leadSoldAtEntry,
+    safetyChecked: position.safetyChecked,
   };
 }
 
@@ -289,6 +299,7 @@ function tokenBlock(row: TokenRow): string {
     `  entry price: ${row.entryPriceSol.toExponential(4)} SOL   signal: ${row.signalPriceSol.toExponential(4)}   slippage: ${formatPctFromBps(row.entrySlippageBps)}`,
     `  exit VWAP: ${row.exitVwapSol == null ? "-" : row.exitVwapSol.toExponential(4)} SOL`,
     `  MFE: ${formatPctFromBps(row.mfeBps)}   MAE: ${formatPctFromBps(row.maeBps)}`,
+    `  mode: ${row.mode}   mayhem: ${row.mayhem ? "yes" : "no"}   same-slot buyers: ${row.sameSlotBuyers}   lead sold before entry: ${row.leadSoldAtEntry ? "yes" : "no"}   account check: ${row.safetyChecked ? "yes" : "skipped"}`,
     `  progress: ${row.progressInPct}% -> ${row.progressOutPct}%   unique buyers: ${row.uniqueBuyers}   top holder: ${row.topHolderPct}%`,
     `  exits: ${row.exitReasons || "-"}   close: ${row.closeReason || "-"}`,
     `  fills: ${row.fills}`,
@@ -391,6 +402,11 @@ const CSV_HEADER = [
   "creator",
   "quote_mint",
   "fills",
+  "mode",
+  "mayhem",
+  "same_slot_buyers",
+  "lead_sold_at_entry",
+  "safety_checked",
 ];
 
 export function formatCsv(report: ReportModel): string {
@@ -431,6 +447,11 @@ export function formatCsv(report: ReportModel): string {
         row.creator,
         row.quoteMint,
         row.fills,
+        row.mode,
+        row.mayhem,
+        row.sameSlotBuyers,
+        row.leadSoldAtEntry,
+        row.safetyChecked,
       ]
         .map((value) => csvCell(value))
         .join(","),

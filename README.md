@@ -18,6 +18,8 @@ npm run sim
 
 Leave `npm run sim` running. Ctrl+C sells every simulated position on the latest curve and writes the report.
 
+`MODE` in `.env` selects the rule set. `conservative` is the default: age, buyer, and holder gates stay tight, and mayhem coins are skipped. `scalping` takes many small paper trades, including mayhem coins, and closes them within about 90 seconds. It does not read mint authorities or holder lists first, because those account calls overwhelm a public RPC; the trade row says the account check was skipped. Each position and skip is tagged with the mode, so a later report can compare the two. Switching mode means stopping the process and starting it again. The journal keeps both sessions.
+
 While it is running, open the monitor:
 
 ```bash

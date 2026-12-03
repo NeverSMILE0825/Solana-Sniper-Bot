@@ -40,6 +40,11 @@ test("a crashed session is closed at its last record, not at the next start", ()
 
 test("wallet PnL is cash out minus cash in, and the live gate ignores one lucky trade", () => {
   const position = openPosition({
+    mode: "conservative",
+    mayhem: false,
+    sameSlotBuyers: 0,
+    leadSoldAtEntry: false,
+    safetyChecked: true,
     mint: "Mint",
     symbol: "ALP",
     name: "Alpha",
@@ -97,6 +102,11 @@ test("wallet PnL is cash out minus cash in, and the live gate ignores one lucky 
 function fake(pnl: bigint, index: number): Position {
   const spent = 50_000_000n;
   return {
+    mode: "conservative",
+    mayhem: false,
+    sameSlotBuyers: 0,
+    leadSoldAtEntry: false,
+    safetyChecked: true,
     mint: `Mint${index}`,
     symbol: "T",
     name: "T",

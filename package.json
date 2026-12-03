@@ -10,7 +10,7 @@
     "sim": "tsx src/index.ts",
     "dashboard": "tsx src/dashboard.ts",
     "report": "tsx src/report-cli.ts",
-    "test": "node --import tsx --test src/pump/curve.test.ts src/pump/decode.test.ts src/strategy/gates.test.ts src/strategy/exit.test.ts src/journal/report.test.ts",
+    "test": "node --import tsx --test src/pump/curve.test.ts src/pump/decode.test.ts src/strategy/gates.test.ts src/strategy/modes.test.ts src/strategy/exit.test.ts src/journal/report.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

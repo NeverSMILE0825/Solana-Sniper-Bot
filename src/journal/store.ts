@@ -74,6 +74,11 @@ export function positionFromJson(value: Record<string, unknown>): Position {
   const lastChain = reservesFromJson(value.lastChain as ReservesJson);
   const fills = Array.isArray(value.fills) ? value.fills.map((fill) => fillFromJson(fill as Record<string, unknown>)) : [];
   return {
+    mode: String(value.mode ?? "conservative"),
+    mayhem: Boolean(value.mayhem),
+    sameSlotBuyers: Number(value.sameSlotBuyers ?? 0),
+    leadSoldAtEntry: Boolean(value.leadSoldAtEntry),
+    safetyChecked: value.safetyChecked === false ? false : true,
     mint: String(value.mint),
     symbol: String(value.symbol ?? ""),
     name: String(value.name ?? ""),
@@ -229,8 +234,8 @@ export class Journal {
       });
   }
 
-  sessionStart(ts = Date.now()): void {
-    this.append({ type: "session_start", ts });
+  sessionStart(mode: string, ts = Date.now()): void {
+    this.append({ type: "session_start", ts, mode });
   }
 
   sessionEnd(ts = Date.now()): void {

@@ -3,6 +3,11 @@ import { cloneReserves } from "../config.js";
 import { applyBuy, applySell, humanPrice, quoteBuy, quoteSell } from "../pump/curve.js";
 
 export interface OpenArgs {
+  mode: string;
+  mayhem: boolean;
+  sameSlotBuyers: number;
+  leadSoldAtEntry: boolean;
+  safetyChecked: boolean;
   mint: string;
   symbol: string;
   name: string;
@@ -32,6 +37,11 @@ export function openPosition(args: OpenArgs): Position | null {
   const slippageBps =
     args.signalPriceSol > 0 ? Math.round((entryPriceSol / args.signalPriceSol - 1) * 10_000) : 0;
   const position: Position = {
+    mode: args.mode,
+    mayhem: args.mayhem,
+    sameSlotBuyers: args.sameSlotBuyers,
+    leadSoldAtEntry: args.leadSoldAtEntry,
+    safetyChecked: args.safetyChecked,
     mint: args.mint,
     symbol: args.symbol,
     name: args.name,

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
+import { modeProfile, parseMode, type BotMode } from "./strategy/modes.js";
 import type { Position, Reserves } from "./types.js";
 
 dotenv.config({ quiet: true });
@@ -16,6 +17,9 @@ export interface Paths {
 }
 
 export interface Config {
+  mode: BotMode;
+  allowMayhem: boolean;
+  allowLeadSold: boolean;
   rpcUrl: string;
   wsUrl?: string;
   liveFlag: boolean;
@@ -94,35 +98,40 @@ export function loadConfig(options: { requireRpc: boolean }): Config {
   }
   const ws = process.env.WS_URL?.trim();
   const paths = dataPaths();
+  const mode = parseMode(process.env.MODE);
+  const profile = modeProfile(mode);
   return {
+    mode,
+    allowMayhem: profile.allowMayhem,
+    allowLeadSold: profile.allowLeadSold,
     rpcUrl,
     wsUrl: ws ? ws : undefined,
     liveFlag: (process.env.LIVE ?? "false").toLowerCase() === "true",
-    simSizeLamports: solLamports("SIM_SIZE_SOL", 0.05),
-    dailyLossLamports: solLamports("DAILY_LOSS_SOL", 0.1),
+    simSizeLamports: solLamports("SIM_SIZE_SOL", profile.simSizeSol),
+    dailyLossLamports: solLamports("DAILY_LOSS_SOL", profile.dailyLossSol),
     priorityFeeLamports: solLamports("PRIORITY_FEE_SOL", 0.0001),
-    maxPositions: Math.max(1, Math.round(num("MAX_POSITIONS", 2))),
-    minAgeSec: num("MIN_AGE_SEC", 60),
-    maxWatchSec: num("MAX_WATCH_SEC", 1200),
-    minProgressBps: pctBps("MIN_PROGRESS_PCT", 15),
-    maxProgressBps: pctBps("MAX_PROGRESS_PCT", 70),
-    graduationExitBps: pctBps("GRADUATION_EXIT_PCT", 85),
-    minUniqueBuyers: Math.round(num("MIN_UNIQUE_BUYERS", 8)),
-    maxTopBuyerBps: pctBps("MAX_TOP_BUYER_PCT", 40),
-    maxTopHolderBps: pctBps("MAX_TOP_HOLDER_PCT", 10),
-    bundleNonCreatorBuyers: Math.max(1, Math.round(num("BUNDLE_NON_CREATOR_BUYERS", 2))),
-    maxPriceImpactBps: pctBps("MAX_PRICE_IMPACT_PCT", 3),
-    maxRoundTripLossBps: pctBps("MAX_ROUND_TRIP_LOSS_PCT", 6),
-    fillDelaySlots: Math.max(1, Math.round(num("FILL_DELAY_SLOTS", 2))),
-    fillTimeoutMs: Math.max(500, Math.round(num("FILL_TIMEOUT_MS", 3000))),
-    stopLossBps: pctBps("STOP_LOSS_PCT", 15),
-    tp1Bps: pctBps("TP1_PCT", 25),
-    tp1SellBps: pctBps("TP1_SELL_PCT", 50),
-    tp2Bps: pctBps("TP2_PCT", 50),
-    tp2SellBps: pctBps("TP2_SELL_PCT", 30),
-    trailBps: pctBps("TRAIL_PCT", 10),
-    maxHoldSec: num("MAX_HOLD_SEC", 900),
-    emergencySellBps: pctBps("EMERGENCY_SELL_PCT", 20),
+    maxPositions: Math.max(1, Math.round(num("MAX_POSITIONS", profile.maxPositions))),
+    minAgeSec: num("MIN_AGE_SEC", profile.minAgeSec),
+    maxWatchSec: num("MAX_WATCH_SEC", profile.maxWatchSec),
+    minProgressBps: pctBps("MIN_PROGRESS_PCT", profile.minProgressPct),
+    maxProgressBps: pctBps("MAX_PROGRESS_PCT", profile.maxProgressPct),
+    graduationExitBps: pctBps("GRADUATION_EXIT_PCT", profile.graduationExitPct),
+    minUniqueBuyers: Math.round(num("MIN_UNIQUE_BUYERS", profile.minUniqueBuyers)),
+    maxTopBuyerBps: pctBps("MAX_TOP_BUYER_PCT", profile.maxTopBuyerPct),
+    maxTopHolderBps: pctBps("MAX_TOP_HOLDER_PCT", profile.maxTopHolderPct),
+    bundleNonCreatorBuyers: Math.max(1, Math.round(num("BUNDLE_NON_CREATOR_BUYERS", profile.bundleNonCreatorBuyers))),
+    maxPriceImpactBps: pctBps("MAX_PRICE_IMPACT_PCT", profile.maxPriceImpactPct),
+    maxRoundTripLossBps: pctBps("MAX_ROUND_TRIP_LOSS_PCT", profile.maxRoundTripLossPct),
+    fillDelaySlots: Math.max(1, Math.round(num("FILL_DELAY_SLOTS", profile.fillDelaySlots))),
+    fillTimeoutMs: Math.max(500, Math.round(num("FILL_TIMEOUT_MS", profile.fillTimeoutMs))),
+    stopLossBps: pctBps("STOP_LOSS_PCT", profile.stopLossPct),
+    tp1Bps: pctBps("TP1_PCT", profile.tp1Pct),
+    tp1SellBps: pctBps("TP1_SELL_PCT", profile.tp1SellPct),
+    tp2Bps: pctBps("TP2_PCT", profile.tp2Pct),
+    tp2SellBps: pctBps("TP2_SELL_PCT", profile.tp2SellPct),
+    trailBps: pctBps("TRAIL_PCT", profile.trailPct),
+    maxHoldSec: num("MAX_HOLD_SEC", profile.maxHoldSec),
+    emergencySellBps: pctBps("EMERGENCY_SELL_PCT", profile.emergencySellPct),
     defaultProtocolFeeBps: Math.round(num("PROTOCOL_FEE_BPS", 95)),
     defaultCreatorFeeBps: Math.round(num("CREATOR_FEE_BPS", 30)),
     logSilenceMs: Math.round(num("LOG_SILENCE_MS", 60_000)),

@@ -80,6 +80,7 @@ class JournalTail {
   private sessionSkips = new Map<string, number>();
   private sessionSkipTotal = 0;
   private sessionStartedAt = 0;
+  private sessionMode = "";
   private lastEventTs = 0;
 
   sync(journalPath: string, logPath: string): void {
@@ -113,6 +114,7 @@ class JournalTail {
       sessionSkips: this.sessionSkips,
       sessionSkipTotal: this.sessionSkipTotal,
       sessionStartedAt: this.sessionStartedAt,
+      sessionMode: this.sessionMode,
       lastEventTs: this.lastEventTs,
       badLines: view.badLines,
       journalBytes: this.offset,
@@ -138,6 +140,7 @@ class JournalTail {
     this.sessionSkips = new Map();
     this.sessionSkipTotal = 0;
     this.sessionStartedAt = 0;
+    this.sessionMode = "";
     this.lastEventTs = 0;
   }
 
@@ -179,6 +182,7 @@ class JournalTail {
       this.sessionSkips = new Map();
       this.sessionSkipTotal = 0;
       this.sessionStartedAt = ts;
+      this.sessionMode = String(event.mode ?? "conservative");
       this.push({
         ts,
         kind: "session",
@@ -401,6 +405,7 @@ function buildDesk(args: {
   sessionSkips: Map<string, number>;
   sessionSkipTotal: number;
   sessionStartedAt: number;
+  sessionMode: string;
   lastEventTs: number;
   badLines: number;
   journalBytes: number;
@@ -525,6 +530,8 @@ function buildDesk(args: {
       kill: args.kill,
     },
     rules: {
+      mode: args.sessionMode || cfg.mode,
+      allowMayhem: cfg.allowMayhem,
       sizeSol: formatSol(cfg.simSizeLamports),
       dailyLossSol: formatSol(cfg.dailyLossLamports),
       maxPositions: cfg.maxPositions,
@@ -573,7 +580,7 @@ function regimeOf(
     return {
       id: "mayhem",
       label: "Mayhem tape",
-      detail: "Most new coins in the last 5 minutes are mayhem mode and are rejected before the watch window.",
+      detail: "Most new coins in the last 5 minutes are mayhem mode.",
     };
   }
   if (nonSolShare != null && nonSolShare >= 0.35) {

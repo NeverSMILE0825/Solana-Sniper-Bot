@@ -20,7 +20,7 @@ export type GateDecision =
 
 export function assessGate(input: GateInput, cfg: Config): GateDecision {
   if (!input.quoteIsSol) return { action: "reject", reason: "non_sol_quote" };
-  if (input.mayhem) return { action: "reject", reason: "mayhem" };
+  if (input.mayhem && cfg.allowMayhem !== true) return { action: "reject", reason: "mayhem" };
   if (input.complete) return { action: "reject", reason: "graduated" };
   if (input.devSold) return { action: "reject", reason: "dev_sold" };
   if (input.sameSlotNonCreatorBuyers >= cfg.bundleNonCreatorBuyers) {
@@ -40,7 +40,7 @@ export function assessGate(input: GateInput, cfg: Config): GateDecision {
     if (input.ageSec >= cfg.maxWatchSec) return { action: "reject", reason: waiting };
     return { action: "wait", reason: waiting };
   }
-  if (input.leadSold) return { action: "reject", reason: "lead_buyer_sold" };
+  if (input.leadSold && cfg.allowLeadSold !== true) return { action: "reject", reason: "lead_buyer_sold" };
   if (input.ageSec >= cfg.maxWatchSec) return { action: "reject", reason: "watch_expired" };
   return { action: "ready" };
 }

@@ -59,6 +59,7 @@ interface Tracked {
     signalPriceSol: number;
     scheduledAt: number;
     topHolderBps: number;
+    safetyChecked: boolean;
   } | null;
 }
 
@@ -196,6 +197,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       progressBps: token.progress,
       uniqueBuyers: token.buyers.size,
       ageSec,
+      mode: cfg.mode,
     });
     skipCounts.set(reason, (skipCounts.get(reason) ?? 0) + 1);
     book.delete(token.mint);
@@ -302,7 +304,13 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       token.nextCheckAt = Date.now() + 15_000;
       return;
     }
+    const lead = leadBuyer(token);
     const position = openPosition({
+      mode: cfg.mode,
+      mayhem: token.mayhem,
+      sameSlotBuyers: token.sameSlotBuyers.size,
+      leadSoldAtEntry: lead != null && token.sold.has(lead),
+      safetyChecked: pending.safetyChecked,
       mint: token.mint,
       symbol: token.symbol,
       name: token.name,
@@ -363,6 +371,28 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       token.nextCheckAt = Date.now() + 15_000;
       return;
     }
+    if (cfg.mode === "scalping") {
+      const round = simulateRoundTrip(
+        token.reserves,
+        cfg.simSizeLamports,
+        feeOf(token),
+        cfg.maxPriceImpactBps,
+        cfg.maxRoundTripLossBps,
+      );
+      if (!round.ok) {
+        reject(token, round.reason);
+        return;
+      }
+      token.phase = "pending";
+      token.pending = {
+        readySlot: slot + cfg.fillDelaySlots,
+        signalPriceSol: spotPriceSol(token.reserves, token.decimals),
+        scheduledAt: Date.now(),
+        topHolderBps: 0,
+        safetyChecked: false,
+      };
+      return;
+    }
     token.checking = true;
     const inspection = await schedule(() =>
       inspectToken(connection, token.mint, token.bondingCurve, token.quoteMint),
@@ -415,6 +445,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       signalPriceSol: spotPriceSol(token.reserves, token.decimals),
       scheduledAt: Date.now(),
       topHolderBps: inspection.topHolderBps,
+      safetyChecked: true,
     };
   }
 
@@ -475,9 +506,8 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       pending: null,
     };
     book.set(token.mint, token);
-    if (!isSolQuote(token.quoteMint) || token.mayhem) {
-      reject(token, token.mayhem ? "mayhem" : "non_sol_quote");
-    }
+    if (!isSolQuote(token.quoteMint)) reject(token, "non_sol_quote");
+    else if (token.mayhem && !cfg.allowMayhem) reject(token, "mayhem");
   }
 
   function onTrade(event: TradeEvent, slot: number): void {
@@ -531,9 +561,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       position.shadow = applyDelta(position.shadow, position.lastChain, token.reserves);
       position.lastChain = cloneReserves(token.reserves);
       evaluate(position, token, slot, shock, "delayed_trade");
-      return;
     }
-    if (token.phase === "watch") void maybeEnter(token, slot);
   }
 
   function onComplete(mint: string, slot: number): void {
@@ -556,7 +584,6 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       if (token.phase !== "watch") continue;
       const decision = assessGate(gateInput(token), cfg);
       if (decision.action === "reject") reject(token, decision.reason);
-      else void maybeEnter(token, lastSlot);
     }
     for (const position of positions.values()) {
       if (position.status !== "open") continue;
@@ -623,6 +650,24 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
         }
         fillEntry(token, token.updatedDuringFill ? "delayed_trade" : "account_poll", lastSlot);
       }
+      let entryBudget = cfg.mode === "scalping" ? 5 : 1;
+      for (const token of [...book.values()]) {
+        if (entryBudget <= 0) break;
+        if (token.phase !== "watch" || token.checking || token.pending) continue;
+        if (now < token.nextCheckAt) continue;
+        const decision = assessGate(gateInput(token), cfg);
+        if (decision.action === "reject") {
+          reject(token, decision.reason);
+          continue;
+        }
+        if (decision.action === "wait") {
+          token.nextCheckAt =
+            decision.reason === "too_young" ? token.seenAt + cfg.minAgeSec * 1000 : now + 5_000;
+          continue;
+        }
+        entryBudget -= 1;
+        void maybeEnter(token, lastSlot);
+      }
       if (now - lastHeartbeat >= 60_000) await heartbeat();
     } catch (error) {
       log(`Tick error: ${error instanceof Error ? error.message : String(error)}`);
@@ -678,7 +723,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       initialRealToken: position.initialRealToken,
       reserves: cloneReserves(position.lastChain),
       complete: false,
-      mayhem: false,
+      mayhem: position.mayhem,
       feeProtocol: position.feeProtocolBps,
       feeCreator: position.feeCreatorBps,
       feeKnown: position.feeKnown,
@@ -722,11 +767,11 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
     void tick();
   }, 1_000);
 
-  log("Simulation mode. This process never sends a transaction.");
+  log(`Simulation mode: ${cfg.mode}. This process never sends a transaction.`);
   if (cfg.liveFlag) log("LIVE=true is ignored. Live sending is not implemented.");
   log(`Journal ${cfg.paths.journal}`);
   log(`Reports refresh every minute in ${cfg.paths.reportTxt}`);
-  journal.sessionStart(sessionStartedAt);
+  journal.sessionStart(cfg.mode, sessionStartedAt);
   void (async () => {
     await catchUp();
     if (!stopping) watcher.start();

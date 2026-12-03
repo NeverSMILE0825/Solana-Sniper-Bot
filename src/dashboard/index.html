@@ -28,6 +28,7 @@
     .brand { font-weight: 680; letter-spacing: 0.14em; font-size: 12px; }
     .pill, .chip { border-radius: 99px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
     .pill { border: 1px solid #245c45; color: var(--good); }
+    .pill.scalp { border-color: #5a3d1d; color: var(--heat); }
     .chip { border: 1px solid var(--line); color: var(--info); }
     .chip.mayhem { color: #c9a0ff; border-color: #4a3a62; }
     .chip.quote, .chip.hot { color: var(--heat); border-color: #5a3d1d; }
@@ -129,6 +130,7 @@
     <header>
       <div class="brand">SNIPER</div>
       <div class="pill">SIMULATION</div>
+      <div id="mode" class="pill">CONSERVATIVE</div>
       <div id="regime" class="chip">READING</div>
       <div id="dot" class="dot" title="Journal freshness"></div>
       <div id="uptime" class="muted"></div>
@@ -266,6 +268,9 @@
       const r = data.report;
       const d = data.desk;
       deskNow = d.now;
+      const mode = document.getElementById("mode");
+      mode.textContent = String(d.rules.mode || "conservative").toUpperCase();
+      mode.className = d.rules.mode === "scalping" ? "pill scalp" : "pill";
       const regime = document.getElementById("regime");
       regime.textContent = d.regime.label.toUpperCase();
       regime.className = `chip ${d.regime.id}`;
@@ -521,6 +526,8 @@
       host.innerHTML = `<h4>Rules and mark</h4>
         <p class="muted">Wallet PnL is SOL out minus SOL in. Curve fees are already inside the fill. An open mark is a full sell on the shadow curve, minus one more priority fee. Creates are every new coin. Prints are trades on coins still in the watch book.</p>
         <div class="rules">
+          <div><dt>Mode</dt><dd>${esc(rules.mode)}</dd></div>
+          <div><dt>Mayhem</dt><dd>${rules.allowMayhem ? "allowed" : "rejected"}</dd></div>
           <div><dt>Age</dt><dd>${rules.minAgeSec}s – ${Math.round(rules.maxWatchSec / 60)}m</dd></div>
           <div><dt>Curve</dt><dd>${rules.minProgressPct}% – ${rules.maxProgressPct}%</dd></div>
           <div><dt>Buyers</dt><dd>≥ ${rules.minUniqueBuyers}</dd></div>
@@ -551,6 +558,9 @@
           <dt>Mint</dt><dd>${esc(token.mint)}</dd>
           <dt>Creator</dt><dd>${esc(token.creator)}</dd>
           <dt>Status</dt><dd>${token.status}</dd>
+          <dt>Mode</dt><dd>${esc(token.mode || "conservative")}${token.mayhem ? " · mayhem" : ""}</dd>
+          <dt>Entry context</dt><dd>${token.sameSlotBuyers} same-slot buyers · lead ${token.leadSoldAtEntry ? "already sold" : "still in"}</dd>
+          <dt>Account check</dt><dd>${token.safetyChecked ? "mint and holders" : "skipped"}</dd>
           <dt>Opened</dt><dd>${esc(token.openedAt.replace("T", " ").replace(".000Z", " UTC"))}</dd>
           <dt>Closed</dt><dd>${token.closedAt ? esc(token.closedAt.replace("T", " ").replace(".000Z", " UTC")) : "still open"}</dd>
           <dt>Hold</dt><dd>${hold(token.holdSec)}</dd>

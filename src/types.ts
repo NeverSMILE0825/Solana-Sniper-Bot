@@ -28,6 +28,12 @@ export interface Fill {
 }
 
 export interface Position {
+  mode: string;
+  mayhem: boolean;
+  sameSlotBuyers: number;
+  leadSoldAtEntry: boolean;
+  /** False when scalping skipped the mint and holder account reads. */
+  safetyChecked: boolean;
   mint: string;
   symbol: string;
   name: string;
@@ -76,6 +82,7 @@ export interface SkipRecord {
   progressBps: number;
   uniqueBuyers: number;
   ageSec: number;
+  mode: string;
 }
 
 export interface RunStats {

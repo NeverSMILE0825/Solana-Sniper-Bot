@@ -46,7 +46,6 @@ export async function inspectToken(
     if (!curve.discMatches) return permanent("curve_layout");
     const quoteMint = curve.quoteMint ?? knownQuoteMint;
     if (!isSolQuote(quoteMint)) return permanent("non_sol_quote");
-    if (curve.mayhem) return permanent("mayhem");
     if (curve.complete) return permanent("graduated");
 
     const mintInfo = await connection.getAccountInfo(mintKey, "confirmed");
