@@ -22,8 +22,14 @@
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
     button { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; }
-    .app { height: 100%; display: grid; grid-template-rows: 44px 64px minmax(0, 1fr); gap: 8px; padding: 8px; overflow: hidden; }
-    header, .kpis, .workspace, .panel { min-width: 0; min-height: 0; }
+    .app { height: 100%; display: grid; grid-template-rows: 44px 96px 64px minmax(0, 1fr); gap: 8px; padding: 8px; overflow: hidden; }
+    header, .bots, .kpis, .workspace, .panel { min-width: 0; min-height: 0; }
+    .bots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .bot { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: left; cursor: pointer; min-width: 0; }
+    .bot.on { border-color: var(--info); }
+    .bot .n { font-size: 11px; font-weight: 680; letter-spacing: 0.08em; }
+    .bot .v { margin-top: 2px; font-family: var(--mono); font-size: 16px; }
+    .bot .m { margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     header { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
     .brand { font-weight: 680; letter-spacing: 0.14em; font-size: 12px; }
     .pill, .chip { border-radius: 99px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
@@ -121,7 +127,8 @@
     .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 4px; }
     @media (max-width: 1280px) {
       .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-      .app { grid-template-rows: 44px auto minmax(0, 1fr); overflow: auto; }
+      .bots { grid-template-columns: 1fr 1fr; }
+      .app { grid-template-rows: 44px auto auto minmax(0, 1fr); overflow: auto; }
     }
   </style>
 </head>
@@ -129,7 +136,7 @@
   <div class="app">
     <header>
       <div class="brand">SNIPER</div>
-      <div class="pill">SIMULATION</div>
+      <div class="pill" title="Selective, Scalper, and Launch are paper experiments. They are not recovered wallet code, and this process sends no transactions.">SIMULATION</div>
       <div id="mode" class="pill">CONSERVATIVE</div>
       <div id="regime" class="chip">READING</div>
       <div id="dot" class="dot" title="Journal freshness"></div>
@@ -137,6 +144,7 @@
       <div id="clock" class="mono"></div>
       <div id="log" class="grow muted"></div>
     </header>
+    <section class="bots" id="bots"></section>
     <section class="kpis" id="kpis"></section>
     <div class="workspace">
       <section class="panel">
@@ -179,7 +187,8 @@
   </div>
   <script>
     const WEEK = 7 * 24 * 60 * 60 * 1000;
-    let pin = { mint: "", key: "" };
+    let pin = { mint: "", key: "", mode: "" };
+    let botFilter = "all";
     let reasonFilter = "";
     let latest = null;
     let fetchedAt = 0;
@@ -281,15 +290,17 @@
       document.getElementById("uptime").textContent = `${r.sessionOpen ? "Running" : "Stopped"} · ${duration(r.uptimeMs)} counted`;
       document.getElementById("log").textContent = data.logLine.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s*/, "");
       document.getElementById("log").title = data.logLine;
-      const rate = r.winRatePct == null ? "—" : `${Number(r.winRatePct).toFixed(1)}%`;
+      const picked = botFilter === "all" ? null : (d.bots || []).find((bot) => bot.id === botFilter);
+      const rate = picked ? (picked.closed ? `${Number(picked.winRatePct).toFixed(1)}%` : "—") : r.winRatePct == null ? "—" : `${Number(r.winRatePct).toFixed(1)}%`;
       const creates = d.windows.find((row) => row.label === "5m")?.creates;
       const trades = d.windows.find((row) => row.label === "5m")?.trades;
+      paint("bots", botCards(d));
       document.getElementById("kpis").innerHTML = [
-        kpi("Mark PnL", `${sol(r.markLamports)}`, "SOL", tone(sol(r.markLamports))),
-        kpi("Realized", `${sol(r.realizedLamports)}`, "SOL", tone(sol(r.realizedLamports))),
-        kpi("Unrealized", `${sol(r.unrealizedLamports)}`, "SOL", tone(sol(r.unrealizedLamports))),
-        kpi("Win rate", rate, `${r.wins}W ${r.losses}L ${r.scratches}F`),
-        kpi("Expectancy", `${sol(r.expectancyLamports)}`, "SOL / close", tone(sol(r.expectancyLamports))),
+        kpi(picked ? `${picked.name} mark` : "All books", picked ? sol(picked.pnlLamports) : sol(r.markLamports), "SOL", tone(picked ? sol(picked.pnlLamports) : sol(r.markLamports))),
+        kpi("Realized", `${sol(r.realizedLamports)}`, picked ? "all books" : "SOL", tone(sol(r.realizedLamports))),
+        kpi("Unrealized", `${sol(r.unrealizedLamports)}`, picked ? "all books" : "SOL", tone(sol(r.unrealizedLamports))),
+        kpi("Win rate", rate, picked ? `${picked.wins}W of ${picked.closed}` : `${r.wins}W ${r.losses}L ${r.scratches}F`),
+        kpi(picked ? "Per hour" : "Expectancy", picked && picked.perHourLamports != null ? sol(picked.perHourLamports) : picked ? "—" : sol(r.expectancyLamports), picked ? "selected book" : "SOL / close", tone(picked && picked.perHourLamports != null ? sol(picked.perHourLamports) : picked ? "" : sol(r.expectancyLamports))),
         kpi("Profit factor", r.profitFactor == null ? "—" : Number(r.profitFactor).toFixed(2), `median ${sol(r.medianLamports)}`),
         kpi("Open", String(r.open), `of ${d.rules.maxPositions} slots`),
         kpi("Drawdown", plain(r.maxDrawdownLamports), "SOL peak to trough"),
@@ -303,13 +314,27 @@
       document.getElementById("regime-copy").innerHTML = `<b>${esc(d.regime.label)}</b><p>${esc(d.regime.detail)}</p>`;
       paint("launches", launchTable(d));
       paint("side", sidePanel(r, d));
-      document.getElementById("book-meta").textContent = r.tokens.length ? `${r.open} open · ${r.closed} closed` : "flat";
+      const shown = r.tokens.filter((token) => botFilter === "all" || token.mode === botFilter);
+      document.getElementById("book-meta").textContent = botFilter === "all" ? (r.tokens.length ? `${r.open} open · ${r.closed} closed · all books` : "all books flat") : `${shown.filter((token) => token.status !== "closed").length} open · ${shown.filter((token) => token.status === "closed").length} closed`;
       paint("book", bookTable(r));
       paint("tape", tapeList(data.activity));
       drawEquity(r);
       drawFlow(d);
       renderDetail();
       tickClock();
+    }
+
+    function botCards(d) {
+      return (d.bots || []).map((bot) => {
+        const pnl = sol(bot.pnlLamports);
+        const hour = bot.perHourLamports == null ? "rate after 1m" : `${sol(bot.perHourLamports)} / h`;
+        const wins = bot.closed ? `${Number(bot.winRatePct).toFixed(1)}% of ${bot.closed}` : "no closes";
+        return `<button class="bot${botFilter === bot.id ? " on" : ""}" data-bot="${esc(bot.id)}" title="${esc(bot.detail)}">
+          <div class="n">${esc(bot.name)}</div>
+          <div class="v ${tone(pnl)}">${pnl} SOL</div>
+          <div class="m">${wins} · ${bot.open} open · ${hour} · ${bot.skips} skips</div>
+        </button>`;
+      }).join("");
     }
 
     function kpi(label, value, hint, className) {
@@ -323,7 +348,8 @@
     }
 
     function mixList(d) {
-      const rows = d.mix15.length ? d.mix15 : d.mixSession;
+      const filtered = botFilter !== "all" && d.mixByBot ? d.mixByBot[botFilter] : null;
+      const rows = filtered && filtered.length ? filtered : d.mix15.length ? d.mix15 : d.mixSession;
       const label = d.mix15.length ? "Skip mix · 15m" : "Skip mix · this process";
       const max = Math.max(1, ...rows.map((row) => row.count));
       const body = rows.slice(0, 8).map((row) => `
@@ -361,19 +387,20 @@
     }
 
     function launchTable(d) {
-      const rows = d.tape.filter((row) => !reasonFilter || row.reason === reasonFilter);
+      const rows = d.tape.filter((row) => (!reasonFilter || row.reason === reasonFilter) && (botFilter === "all" || row.mode === botFilter));
       const body = rows.slice(0, 40).map((row) => {
-        const key = `launch|${row.ts}|${row.mint}|${row.reason}`;
+        const key = `launch|${row.ts}|${row.mint}|${row.mode || ""}|${row.reason}`;
         const clock = new Date(row.ts).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
         return `<tr data-key="${esc(key)}" data-mint="${esc(row.mint)}" class="${key === pin.key ? "selected" : ""}">
           <td class="mono">${clock}</td>
           <td title="${esc(row.name)}"><b>${esc(row.symbol)}</b></td>
+          <td>${esc(row.bot || "")}</td>
           <td title="${esc(row.label)}">${esc(row.label)}</td>
           <td class="num">${row.progressPct.toFixed(1)}%</td>
           <td class="num">${row.buyers}</td>
         </tr>`;
       }).join("");
-      return `<table class="launch-table"><thead><tr><th style="width:78px">Time</th><th>Coin</th><th>Decision</th><th class="num" style="width:54px">Curve</th><th class="num" style="width:32px" title="Unique buyers">N</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="muted">No launches in the current filter.</td></tr>`}</tbody></table>`;
+      return `<table class="launch-table"><thead><tr><th style="width:78px">Time</th><th>Coin</th><th>Bot</th><th>Decision</th><th class="num" style="width:54px">Curve</th><th class="num" style="width:32px" title="Unique buyers">N</th></tr></thead><tbody>${body || `<tr><td colspan="6" class="muted">No launches in the current filter.</td></tr>`}</tbody></table>`;
     }
 
     function sidePanel(r, d) {
@@ -430,11 +457,14 @@
     }
 
     function bookTable(r) {
-      if (!r.tokens.length) {
-        return `<div class="empty">No simulated trades yet. A coin is eligible after ${latest.desk.rules.minAgeSec}s, between ${latest.desk.rules.minProgressPct}% and ${latest.desk.rules.maxProgressPct}% of the curve, with at least ${latest.desk.rules.minUniqueBuyers} buyers. Mayhem coins and non-SOL pairs never enter.</div>`;
+      const tokens = r.tokens.filter((token) => botFilter === "all" || token.mode === botFilter);
+      if (!tokens.length) {
+        return `<div class="empty">No simulated trades for this book yet. Mine spends about 0.5 SOL on a coin that is already moving. Selective, Scalper, and Launch use the smaller paper sizes from the research spec.</div>`;
       }
-      const body = r.tokens.map((token) => `
-        <tr data-mint="${esc(token.mint)}" class="${token.mint === pin.mint && !pin.key.startsWith("launch|") && !pin.key.startsWith("act|") ? "selected" : ""}">
+      const names = Object.fromEntries((latest.desk.bots || []).map((bot) => [bot.id, bot.name]));
+      const body = tokens.map((token) => `
+        <tr data-mint="${esc(token.mint)}" data-mode="${esc(token.mode)}" class="${token.mint === pin.mint && token.mode === pin.mode && !pin.key.startsWith("launch|") && !pin.key.startsWith("act|") ? "selected" : ""}">
+          <td>${esc(names[token.mode] || token.mode)}</td>
           <td><b>${esc(token.symbol)}</b> <span class="muted name">${esc(token.name)}</span></td>
           <td class="status">${token.status}</td>
           <td class="num ${tone(token.markSol)}">${token.markSol}</td>
@@ -450,14 +480,15 @@
           <td>${esc(token.closeReason || token.exitReasons || "—")}</td>
         </tr>`).join("");
       return `<table><thead><tr>
-        <th>Coin</th><th>Status</th><th class="num">Mark</th><th class="num">%</th><th class="num">Hold</th>
+        <th>Bot</th><th>Coin</th><th>Status</th><th class="num">Mark</th><th class="num">%</th><th class="num">Hold</th>
         <th class="num">Spent</th><th class="num">Out</th><th class="num">Curve</th><th class="num">Buyers</th>
         <th class="num">Holder</th><th class="num">MFE</th><th class="num">MAE</th><th>Exit</th>
       </tr></thead><tbody>${body}</tbody></table>`;
     }
 
     function tapeList(activity) {
-      return activity.slice(0, 24).map((item) => {
+      const rows = activity.filter((item) => botFilter === "all" || !item.mode || item.mode === botFilter);
+      return rows.slice(0, 24).map((item) => {
         const key = `act|${item.ts}|${item.mint}|${item.kind}|${item.title}`;
         return `<li data-key="${esc(key)}" data-mint="${esc(item.mint)}" class="${item.tone}${key === pin.key ? " selected" : ""}">
           <time>${new Date(item.ts).toLocaleTimeString()}</time>
@@ -489,13 +520,13 @@
       const r = latest?.report;
       const d = latest?.desk;
       if (!r || !d) return;
-      const token = pin.mint ? r.tokens.find((row) => row.mint === pin.mint) : null;
+      const token = pin.mint ? r.tokens.find((row) => row.mint === pin.mint && (!pin.mode || row.mode === pin.mode)) : null;
       if (token && !pin.key.startsWith("launch|") && !pin.key.startsWith("act|")) {
         host.innerHTML = tokenCard(token);
         return;
       }
       if (pin.key.startsWith("launch|")) {
-        const row = d.tape.find((item) => `launch|${item.ts}|${item.mint}|${item.reason}` === pin.key);
+        const row = d.tape.find((item) => `launch|${item.ts}|${item.mint}|${item.mode || ""}|${item.reason}` === pin.key);
         if (row) {
           host.innerHTML = `<h4>${esc(row.symbol)} <span class="muted">${esc(row.name)}</span></h4>
             <div class="warn">${esc(row.label)}</div>
@@ -505,6 +536,7 @@
               <dt>Curve</dt><dd>${row.progressPct.toFixed(2)}%</dd>
               <dt>Buyers</dt><dd>${row.buyers}</dd>
               <dt>Age</dt><dd>${row.ageSec}s</dd>
+              <dt>Bot</dt><dd>${esc(row.bot || row.mode || "—")}</dd>
               <dt>Rule</dt><dd>${esc(row.reason)}</dd>
             </dl>
             <p class="muted">Skipped coins are not in the book. Wallet PnL is only computed after a simulated fill.</p>`;
@@ -514,7 +546,7 @@
       if (pin.key.startsWith("act|")) {
         const item = latest.activity.find((entry) => `act|${entry.ts}|${entry.mint}|${entry.kind}|${entry.title}` === pin.key);
         if (item) {
-          const linked = item.mint ? r.tokens.find((row) => row.mint === item.mint) : null;
+          const linked = item.mint ? r.tokens.find((row) => row.mint === item.mint && (!item.mode || row.mode === item.mode)) : null;
           host.innerHTML = `<h4 class="${item.tone}">${esc(item.title)}</h4><p>${esc(item.detail)}</p>
             <dl><dt>When</dt><dd>${esc(new Date(item.ts).toLocaleString())}</dd><dt>Mint</dt><dd>${item.mint ? esc(item.mint) : "—"}</dd></dl>
             ${linked ? tokenCard(linked) : ""}`;
@@ -563,7 +595,7 @@
           <dt>Mint</dt><dd>${esc(token.mint)}</dd>
           <dt>Creator</dt><dd>${esc(token.creator)}</dd>
           <dt>Status</dt><dd>${token.status}</dd>
-          <dt>Mode</dt><dd>${esc(token.mode || "conservative")}${token.mayhem ? " · mayhem" : ""}</dd>
+          <dt>Bot</dt><dd>${esc((latest.desk.bots || []).find((bot) => bot.id === token.mode)?.name || token.mode || "conservative")}${token.mayhem ? " · mayhem" : ""}</dd>
           <dt>Confidence</dt><dd>${token.confidence ?? "—"} · ${esc(token.confidenceNotes || "—")}</dd>
           <dt>Entry context</dt><dd>${token.sameSlotBuyers} same-slot buyers · lead ${token.leadSoldAtEntry ? "already sold" : "still in"} · up ${token.upFromCreatePct || "—"}% · streak ${token.consecutiveBuys ?? "—"} · sells/buys ${token.sellToBuyPct || "—"}%</dd>
           <dt>Account check</dt><dd>${token.safetyChecked ? "mint and holders" : "skipped"}</dd>
@@ -605,14 +637,20 @@
         if (latest) render(latest);
         return;
       }
+      const bot = event.target.closest("[data-bot]");
+      if (bot && bot.closest("#bots")) {
+        botFilter = botFilter === bot.dataset.bot ? "all" : bot.dataset.bot;
+        if (latest) render(latest);
+        return;
+      }
       const row = event.target.closest("[data-key], tr[data-mint]");
       if (!row || !row.closest("#book, #launches, #tape")) return;
-      pin = { mint: row.dataset.mint || "", key: row.dataset.key || "" };
+      pin = { mint: row.dataset.mint || "", key: row.dataset.key || "", mode: row.dataset.mode || "" };
       if (pin.mint && !pin.key) pin.key = "";
       renderDetail();
       document.querySelectorAll("tr.selected, li.selected").forEach((item) => item.classList.remove("selected"));
       if (pin.key) document.querySelectorAll(`[data-key="${CSS.escape(pin.key)}"]`).forEach((item) => item.classList.add("selected"));
-      else if (pin.mint) document.querySelectorAll(`#book tr[data-mint="${CSS.escape(pin.mint)}"]`).forEach((item) => item.classList.add("selected"));
+      else if (pin.mint) document.querySelectorAll(`#book tr[data-mint="${CSS.escape(pin.mint)}"][data-mode="${CSS.escape(pin.mode)}"]`).forEach((item) => item.classList.add("selected"));
     });
 
     async function tick() {

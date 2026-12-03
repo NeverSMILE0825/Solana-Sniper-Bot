@@ -17,6 +17,7 @@ interface Activity {
   title: string;
   detail: string;
   mint: string;
+  mode: string;
 }
 
 interface StatPoint {
@@ -38,6 +39,7 @@ interface Launch {
   progressBps: number;
   uniqueBuyers: number;
   ageSec: number;
+  mode: string;
 }
 
 const REASONS: Record<string, string> = {
@@ -60,6 +62,9 @@ const REASONS: Record<string, string> = {
   freeze_authority: "Freeze authority set",
   token2022_extension: "Unsafe token extension",
   graduated: "Graduated",
+  too_old: "Too old",
+  no_trade: "No trade yet",
+  fee_floor: "Stop inside fees",
   thin_bid: "Bid too small",
   sell_pressure: "Sellers heavier than buyers",
   not_running: "Not up from create",
@@ -92,6 +97,7 @@ class JournalTail {
   private sessionSkipTotal = 0;
   private sessionStartedAt = 0;
   private sessionMode = "";
+  private skipsByMode = new Map<string, number>();
   private lastEventTs = 0;
 
   sync(journalPath: string, logPath: string): void {
@@ -126,6 +132,7 @@ class JournalTail {
       sessionSkipTotal: this.sessionSkipTotal,
       sessionStartedAt: this.sessionStartedAt,
       sessionMode: this.sessionMode,
+      skipsByMode: this.skipsByMode,
       lastEventTs: this.lastEventTs,
       badLines: view.badLines,
       journalBytes: this.offset,
@@ -152,6 +159,7 @@ class JournalTail {
     this.sessionSkipTotal = 0;
     this.sessionStartedAt = 0;
     this.sessionMode = "";
+    this.skipsByMode = new Map();
     this.lastEventTs = 0;
   }
 
@@ -194,6 +202,7 @@ class JournalTail {
       this.sessionSkipTotal = 0;
       this.sessionStartedAt = ts;
       this.sessionMode = String(event.mode ?? "conservative");
+      this.skipsByMode = new Map();
       this.push({
         ts,
         kind: "session",
@@ -201,6 +210,7 @@ class JournalTail {
         title: "Session started",
         detail: "Uptime counts only while the process is running",
         mint: "",
+        mode: "",
       });
       return;
     }
@@ -212,6 +222,7 @@ class JournalTail {
         title: "Session ended",
         detail: "Uptime counts only while the process is running",
         mint: "",
+        mode: "",
       });
       return;
     }
@@ -223,6 +234,7 @@ class JournalTail {
         title: "Note",
         detail: String(event.message ?? ""),
         mint: "",
+        mode: "",
       });
       return;
     }
@@ -246,6 +258,8 @@ class JournalTail {
       const reason = String(event.reason ?? "unknown");
       this.sessionSkips.set(reason, (this.sessionSkips.get(reason) ?? 0) + 1);
       this.sessionSkipTotal += 1;
+      const skipMode = String(event.mode ?? "");
+      if (skipMode) this.skipsByMode.set(skipMode, (this.skipsByMode.get(skipMode) ?? 0) + 1);
       this.launches.push({
         ts,
         mint: String(event.mint ?? ""),
@@ -255,15 +269,17 @@ class JournalTail {
         progressBps: Number(event.progressBps ?? 0),
         uniqueBuyers: Number(event.uniqueBuyers ?? 0),
         ageSec: Number(event.ageSec ?? 0),
+        mode: skipMode,
       });
       this.trimLaunches(ts);
       this.push({
         ts,
         kind: "skip",
         tone: "warn",
-        title: `${String(event.symbol || "—")} skipped`,
+        title: `${botName(String(event.mode ?? ""))} ${String(event.symbol || "—")} skipped`,
         detail: `${labelReason(reason)} · ${String(event.name ?? "")}`,
         mint: String(event.mint ?? ""),
+        mode: skipMode,
       });
       return;
     }
@@ -272,9 +288,11 @@ class JournalTail {
     const mint = String(position.mint ?? "");
     const fills = Array.isArray(position.fills) ? position.fills.length : 0;
     const status = String(position.status ?? "open");
+    const mode = String(position.mode ?? "");
+    const bookKey = `${mode}:${mint}`;
     const key = `${status}:${fills}:${String(position.closeReason ?? "")}`;
-    if (this.positionKeys.get(mint) === key) return;
-    this.positionKeys.set(mint, key);
+    if (this.positionKeys.get(bookKey) === key) return;
+    this.positionKeys.set(bookKey, key);
     const symbol = String(position.symbol || mint.slice(0, 4));
     const pnl = walletPnl(asPosition(position));
     if (status === "closed") {
@@ -282,9 +300,10 @@ class JournalTail {
         ts,
         kind: "close",
         tone: pnl >= 0n ? "good" : "bad",
-        title: `${symbol} closed`,
+        title: `${botName(mode)} ${symbol} closed`,
         detail: `${formatSigned(pnl)} SOL · ${String(position.closeReason ?? "flat")}`,
         mint,
+        mode,
       });
       return;
     }
@@ -292,23 +311,24 @@ class JournalTail {
       ts,
       kind: fills > 1 ? "fill" : "open",
       tone: "neutral",
-      title: fills > 1 ? `${symbol} reduced` : `${symbol} opened`,
+      title: fills > 1 ? `${botName(mode)} ${symbol} reduced` : `${botName(mode)} ${symbol} opened`,
       detail: fills > 1 ? `${fills} fills` : `Spent ${formatSigned(BigInt(String(position.quoteSpent ?? "0")))} SOL`,
       mint,
+      mode,
     });
   }
 
   private trimLaunches(now: number): void {
     const cutoff = now - 30 * MINUTE;
     let drop = 0;
-    while (drop < this.launches.length - 40 && this.launches[drop].ts < cutoff) drop += 1;
+    while (drop < this.launches.length - 400 && this.launches[drop].ts < cutoff) drop += 1;
     if (drop > 0) this.launches.splice(0, drop);
     if (this.launches.length > 5_000) this.launches.splice(0, this.launches.length - 5_000);
   }
 
   private push(item: Activity): void {
     this.activity.push(item);
-    if (this.activity.length > 240) this.activity.splice(0, this.activity.length - 240);
+    if (this.activity.length > 800) this.activity.splice(0, this.activity.length - 800);
   }
 }
 
@@ -318,6 +338,17 @@ function asPosition(position: Record<string, unknown>): Position {
     quoteReceived: BigInt(String(position.quoteReceived ?? "0")),
     priorityFees: BigInt(String(position.priorityFees ?? "0")),
   } as Position;
+}
+
+const BOTS = [
+  { id: "scalping", name: "Mine", detail: "Confidence size around 0.5 SOL. Clipped sells, runner kept." },
+  { id: "selective", name: "Selective", detail: "0.05 SOL after 5 buyers and 3s of net buying. Half off at +8%, flat by 15s." },
+  { id: "scalper", name: "Scalper", detail: "0.02 SOL. Half off at +4%, flat by 3s. Two positions." },
+  { id: "launch_risk", name: "Launch", detail: "0.01 SOL after the first trade. Full exit at +6%, −3%, or 2s." },
+];
+
+function botName(id: string): string {
+  return BOTS.find((bot) => bot.id === id)?.name ?? id;
 }
 
 function labelReason(reason: string): string {
@@ -417,6 +448,7 @@ function buildDesk(args: {
   sessionSkipTotal: number;
   sessionStartedAt: number;
   sessionMode: string;
+  skipsByMode: Map<string, number>;
   lastEventTs: number;
   badLines: number;
   journalBytes: number;
@@ -477,8 +509,44 @@ function buildDesk(args: {
     { label: "16+", max: Number.POSITIVE_INFINITY },
   ];
   const cfg = args.cfg;
+  const hours = args.sessionStartedAt > 0 ? Math.max(0, args.now - args.sessionStartedAt) / 3_600_000 : 0;
+  const bots = BOTS.map((bot) => {
+    let open = 0;
+    let closed = 0;
+    let wins = 0;
+    let pnl = 0n;
+    let hold = 0;
+    for (const position of args.positions.values()) {
+      if (position.mode !== bot.id) continue;
+      if (position.status !== "closed") {
+        open += 1;
+        const mark = openMark(position, cfg.priorityFeeLamports);
+        pnl += mark;
+        continue;
+      }
+      closed += 1;
+      const realized = walletPnl(position);
+      pnl += realized;
+      if (realized > 0n) wins += 1;
+      if (position.closedAt != null) hold += Math.max(0, position.closedAt - position.openedAt);
+    }
+    return {
+      id: bot.id,
+      name: bot.name,
+      detail: bot.detail,
+      open,
+      closed,
+      wins,
+      winRatePct: closed === 0 ? null : round2((wins / closed) * 100),
+      pnlLamports: pnl.toString(),
+      perHourLamports: hours >= 1 / 60 ? Math.round(Number(pnl) / hours).toString() : null,
+      avgHoldSec: closed === 0 ? null : Math.round(hold / closed / 1000),
+      skips: args.skipsByMode.get(bot.id) ?? 0,
+    };
+  });
   return {
     now: args.now,
+    bots,
     regime,
     windows: windows.map((row) => ({
       ...row,
@@ -521,7 +589,7 @@ function buildDesk(args: {
     medianAgeSec: median(watched15.map((row) => row.ageSec)),
     sample15: m15.length,
     watched15: watched15.length,
-    tape: args.launches.slice(-80).reverse().map((row) => ({
+    tape: args.launches.slice(-240).reverse().map((row) => ({
       ts: row.ts,
       mint: row.mint,
       symbol: row.symbol || "—",
@@ -531,7 +599,10 @@ function buildDesk(args: {
       progressPct: round2(row.progressBps / 100),
       buyers: row.uniqueBuyers,
       ageSec: row.ageSec,
+      mode: row.mode,
+      bot: botName(row.mode),
     })),
+    mixByBot: Object.fromEntries(BOTS.map((bot) => [bot.id, countReasons(m15.filter((row) => row.mode === bot.id))])),
     flow: flowSeries(args.statsHistory),
     feed: {
       lastEventTs: args.lastEventTs,

@@ -195,7 +195,7 @@ export function applyJournalEvent(cursor: JournalCursor, event: Record<string, u
   } else if (event.type === "position" && event.position && typeof event.position === "object") {
     try {
       const position = positionFromJson(event.position as Record<string, unknown>);
-      cursor.positions.set(position.mint, position);
+      cursor.positions.set(`${position.mode}:${position.mint}`, position);
     } catch {
       cursor.badLines += 1;
     }
