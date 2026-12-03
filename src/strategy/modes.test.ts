@@ -10,19 +10,20 @@ test("mode names", () => {
   assert.throws(() => parseMode("yolo"));
 });
 
-test("scalping is built to take more trades than the conservative profile", () => {
+test("scalping risks more per fill and gets out faster than the conservative profile", () => {
   const conservative = modeProfile("conservative");
   const scalping = modeProfile("scalping");
+  assert.equal(scalping.simSizeSol, 0.1);
   assert.equal(scalping.allowMayhem, true);
   assert.equal(conservative.allowMayhem, false);
-  assert.ok(scalping.maxPositions > conservative.maxPositions);
-  assert.ok(scalping.minAgeSec < conservative.minAgeSec);
-  assert.ok(scalping.minUniqueBuyers < conservative.minUniqueBuyers);
+  assert.equal(conservative.scratchAfterSec, 0);
+  assert.ok(scalping.scratchAfterSec > 0);
+  assert.ok(scalping.minUpPct > 0);
   assert.ok(scalping.maxHoldSec < conservative.maxHoldSec);
-  assert.ok(scalping.simSizeSol < conservative.simSizeSol);
+  assert.ok(scalping.stopLossPct < conservative.stopLossPct);
 });
 
-test("a scalp accepts a young mayhem coin with one buyer", () => {
+test("a scalp waits for a bid that is already up, then takes it", () => {
   const profile = modeProfile("scalping");
   const cfg = {
     minAgeSec: profile.minAgeSec,
@@ -34,20 +35,39 @@ test("a scalp accepts a young mayhem coin with one buyer", () => {
     bundleNonCreatorBuyers: profile.bundleNonCreatorBuyers,
     allowMayhem: profile.allowMayhem,
     allowLeadSold: profile.allowLeadSold,
+    minBuyQuoteLamports: BigInt(profile.minBuyQuoteSol * 1_000_000_000),
+    maxSellToBuyBps: profile.maxSellToBuyPct * 100,
+    minUpBps: profile.minUpPct * 100,
+    maxUpBps: profile.maxUpPct * 100,
+    minConsecutiveBuys: profile.minConsecutiveBuys,
   } as Config;
-  const input: GateInput = {
-    ageSec: 6,
+  const ready: GateInput = {
+    ageSec: 12,
     quoteIsSol: true,
     mayhem: true,
     complete: false,
     devSold: false,
-    leadSold: true,
-    sameSlotNonCreatorBuyers: 3,
-    progressBps: 0,
-    uniqueBuyers: 1,
-    topBuyerShareBps: 10_000,
+    leadSold: false,
+    sameSlotNonCreatorBuyers: 1,
+    progressBps: 800,
+    uniqueBuyers: 5,
+    topBuyerShareBps: 2_000,
+    buyQuote: 2_000_000_000n,
+    sellQuote: 200_000_000n,
+    upFromCreateBps: 700,
+    consecutiveBuys: 3,
   };
-  assert.deepEqual(assessGate(input, cfg), { action: "ready" });
-  assert.equal(assessGate({ ...input, devSold: true }, cfg).action, "reject");
-  assert.equal(assessGate({ ...input, quoteIsSol: false }, cfg).action, "reject");
+  const reason = (row: GateInput) => {
+    const decision = assessGate(row, cfg);
+    return decision.action === "ready" ? "ready" : decision.reason;
+  };
+  assert.deepEqual(assessGate(ready, cfg), { action: "ready" });
+  assert.equal(assessGate({ ...ready, devSold: true }, cfg).action, "reject");
+  assert.equal(assessGate({ ...ready, leadSold: true }, cfg).action, "reject");
+  assert.equal(assessGate({ ...ready, quoteIsSol: false }, cfg).action, "reject");
+  assert.equal(reason({ ...ready, upFromCreateBps: 100 }), "not_running");
+  assert.equal(reason({ ...ready, upFromCreateBps: 2_000 }), "extended");
+  assert.equal(reason({ ...ready, consecutiveBuys: 1 }), "bid_stalled");
+  assert.equal(reason({ ...ready, buyQuote: 100_000_000n }), "thin_bid");
+  assert.equal(reason({ ...ready, sellQuote: 1_500_000_000n }), "sell_pressure");
 });

@@ -23,6 +23,9 @@ export interface ExitConfig {
   tp2SellBps: number;
   trailBps: number;
   maxHoldSec: number;
+  /** Sell when a trade is still this far red after scratchAfterSec. Zero delay disables it. */
+  scratchAfterSec: number;
+  scratchBelowBps: number;
 }
 
 export type ExitDecision =
@@ -40,6 +43,14 @@ export function nextExit(state: ExitState, ctx: ExitContext, cfg: ExitConfig): E
     return { kind: "sell_all", reason: "time_stop" };
   }
   if (state.pnlBps <= -cfg.stopLossBps) return { kind: "sell_all", reason: "stop" };
+  if (
+    cfg.scratchAfterSec > 0 &&
+    !state.tp1Done &&
+    ctx.now - state.openedAt >= cfg.scratchAfterSec * 1000 &&
+    state.pnlBps <= -cfg.scratchBelowBps
+  ) {
+    return { kind: "sell_all", reason: "no_momentum" };
+  }
   if (!state.tp1Done && state.pnlBps >= cfg.tp1Bps) {
     return { kind: "sell_original_bps", bps: cfg.tp1SellBps, reason: "tp1" };
   }

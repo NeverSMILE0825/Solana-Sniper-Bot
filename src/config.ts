@@ -48,6 +48,14 @@ export interface Config {
   trailBps: number;
   maxHoldSec: number;
   emergencySellBps: number;
+  minBuyQuoteLamports: bigint;
+  maxSellToBuyBps: number;
+  minUpBps: number;
+  maxUpBps: number;
+  minConsecutiveBuys: number;
+  maxChaseBps: number;
+  scratchAfterSec: number;
+  scratchBelowBps: number;
   defaultProtocolFeeBps: number;
   defaultCreatorFeeBps: number;
   logSilenceMs: number;
@@ -132,6 +140,14 @@ export function loadConfig(options: { requireRpc: boolean }): Config {
     trailBps: pctBps("TRAIL_PCT", profile.trailPct),
     maxHoldSec: num("MAX_HOLD_SEC", profile.maxHoldSec),
     emergencySellBps: pctBps("EMERGENCY_SELL_PCT", profile.emergencySellPct),
+    minBuyQuoteLamports: solLamports("MIN_BUY_QUOTE_SOL", profile.minBuyQuoteSol),
+    maxSellToBuyBps: pctBps("MAX_SELL_TO_BUY_PCT", profile.maxSellToBuyPct),
+    minUpBps: pctBps("MIN_UP_PCT", profile.minUpPct),
+    maxUpBps: pctBps("MAX_UP_PCT", profile.maxUpPct),
+    minConsecutiveBuys: Math.round(num("MIN_CONSECUTIVE_BUYS", profile.minConsecutiveBuys)),
+    maxChaseBps: pctBps("MAX_CHASE_PCT", profile.maxChasePct),
+    scratchAfterSec: num("SCRATCH_AFTER_SEC", profile.scratchAfterSec),
+    scratchBelowBps: pctBps("SCRATCH_BELOW_PCT", profile.scratchBelowPct),
     defaultProtocolFeeBps: Math.round(num("PROTOCOL_FEE_BPS", 95)),
     defaultCreatorFeeBps: Math.round(num("CREATOR_FEE_BPS", 30)),
     logSilenceMs: Math.round(num("LOG_SILENCE_MS", 60_000)),

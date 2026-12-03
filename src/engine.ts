@@ -47,6 +47,10 @@ interface Tracked {
   uncountedBuyVolume: bigint;
   sameSlotBuyers: Set<string>;
   sold: Set<string>;
+  buyQuote: bigint;
+  sellQuote: bigint;
+  consecutiveBuys: number;
+  createPriceSol: number;
   progress: number;
   phase: "watch" | "pending" | "entered";
   checking: boolean;
@@ -180,6 +184,13 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       progressBps: token.progress,
       uniqueBuyers: token.buyers.size,
       topBuyerShareBps: topBuyerShareBps(token.buyVolume.values(), token.uncountedBuyVolume),
+      buyQuote: token.buyQuote,
+      sellQuote: token.sellQuote,
+      upFromCreateBps:
+        token.createPriceSol > 0
+          ? Math.round((spotPriceSol(token.reserves, token.decimals) / token.createPriceSol - 1) * 10_000)
+          : 0,
+      consecutiveBuys: token.consecutiveBuys,
     };
   }
 
@@ -303,6 +314,16 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       token.phase = "watch";
       token.nextCheckAt = Date.now() + 15_000;
       return;
+    }
+    if (cfg.maxChaseBps < 10_000 && pending.signalPriceSol > 0) {
+      const spot = spotPriceSol(token.reserves, token.decimals);
+      const chaseBps = Math.round((spot / pending.signalPriceSol - 1) * 10_000);
+      if (chaseBps > cfg.maxChaseBps) {
+        token.pending = null;
+        token.phase = "watch";
+        token.nextCheckAt = Date.now() + 3_000;
+        return;
+      }
     }
     const lead = leadBuyer(token);
     const position = openPosition({
@@ -496,6 +517,10 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       uncountedBuyVolume: 0n,
       sameSlotBuyers: new Set(),
       sold: new Set(),
+      buyQuote: 0n,
+      sellQuote: 0n,
+      consecutiveBuys: 0,
+      createPriceSol: spotPriceSol(event.reserves, 6),
       progress: 0,
       phase: "watch",
       checking: false,
@@ -533,8 +558,12 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
         token.uncountedBuyVolume += event.quoteAmount;
       }
       if (slot === token.createdSlot && event.user !== token.creator) token.sameSlotBuyers.add(event.user);
+      token.buyQuote += event.quoteAmount;
+      token.consecutiveBuys += 1;
     } else {
       token.sold.add(event.user);
+      token.sellQuote += event.quoteAmount;
+      token.consecutiveBuys = 0;
     }
     let shock = false;
     if (!event.isBuy && event.quoteAmount > 0n) {
@@ -732,6 +761,10 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       uncountedBuyVolume: 0n,
       sameSlotBuyers: new Set(),
       sold: new Set(),
+      buyQuote: 0n,
+      sellQuote: 0n,
+      consecutiveBuys: 0,
+      createPriceSol: 0,
       progress: position.progressOutBps ?? position.progressInBps,
       phase: "entered",
       checking: false,

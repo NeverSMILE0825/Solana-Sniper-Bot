@@ -530,7 +530,9 @@
           <div><dt>Mayhem</dt><dd>${rules.allowMayhem ? "allowed" : "rejected"}</dd></div>
           <div><dt>Age</dt><dd>${rules.minAgeSec}s – ${Math.round(rules.maxWatchSec / 60)}m</dd></div>
           <div><dt>Curve</dt><dd>${rules.minProgressPct}% – ${rules.maxProgressPct}%</dd></div>
-          <div><dt>Buyers</dt><dd>≥ ${rules.minUniqueBuyers}</dd></div>
+          <div><dt>Buyers</dt><dd>≥ ${rules.minUniqueBuyers}${rules.minConsecutiveBuys > 1 ? ` · ${rules.minConsecutiveBuys} buys in a row` : ""}</dd></div>
+          <div><dt>From create</dt><dd>${rules.minUpPct > 0 ? `+${rules.minUpPct}% – +${rules.maxUpPct}%` : "any"}</dd></div>
+          <div><dt>Bid</dt><dd>${Number(rules.minBuyQuoteSol) > 0 ? `≥ ${rules.minBuyQuoteSol} SOL bought · sells ≤ ${rules.maxSellToBuyPct}%` : "any flow"}</dd></div>
           <div><dt>Top buyer</dt><dd>≤ ${rules.maxTopBuyerPct}%</dd></div>
           <div><dt>Top holder</dt><dd>≤ ${rules.maxTopHolderPct}%</dd></div>
           <div><dt>Bundle</dt><dd>≥ ${rules.bundleNonCreatorBuyers} same slot</dd></div>
@@ -538,10 +540,12 @@
           <div><dt>Round trip</dt><dd>≤ ${rules.maxRoundTripPct}%</dd></div>
           <div><dt>Fill</dt><dd>${rules.fillDelaySlots} slots / ${rules.fillTimeoutMs}ms</dd></div>
           <div><dt>Stop</dt><dd>−${rules.stopPct}%</dd></div>
+          <div><dt>Scratch</dt><dd>${rules.scratchAfterSec > 0 ? `${rules.scratchAfterSec}s if ≤ −${rules.scratchBelowPct}%` : "off"}</dd></div>
+          <div><dt>Chase</dt><dd>${rules.maxChasePct < 100 ? `give back above +${rules.maxChasePct}%` : "any"}</dd></div>
           <div><dt>TP1</dt><dd>+${rules.tp1Pct}% / ${rules.tp1SellPct}%</dd></div>
           <div><dt>TP2</dt><dd>+${rules.tp2Pct}% / ${rules.tp2SellPct}%</dd></div>
           <div><dt>Trail</dt><dd>${rules.trailPct}% off peak</dd></div>
-          <div><dt>Time stop</dt><dd>${Math.round(rules.maxHoldSec / 60)}m</dd></div>
+          <div><dt>Time stop</dt><dd>${rules.maxHoldSec < 90 ? `${rules.maxHoldSec}s` : `${Math.round(rules.maxHoldSec / 60)}m`}</dd></div>
           <div><dt>Shock</dt><dd>${rules.shockPct}% of curve</dd></div>
           <div><dt>Graduate</dt><dd>exit ${rules.graduationExitPct}%</dd></div>
           <div><dt>Fee</dt><dd>${rules.protocolFeePct}% + ${rules.creatorFeePct}%</dd></div>
