@@ -1,0 +1,26 @@
+{
+  "name": "solana-sniper-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "sim": "tsx src/index.ts",
+    "dashboard": "tsx src/dashboard.ts",
+    "report": "tsx src/report-cli.ts",
+    "test": "node --import tsx --test src/pump/curve.test.ts src/pump/decode.test.ts src/strategy/gates.test.ts src/strategy/exit.test.ts src/journal/report.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.14",
+    "@solana/web3.js": "^1.98.4",
+    "dotenv": "^16.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

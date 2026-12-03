@@ -1,0 +1,14 @@
+---
+description: Push project updates to GitHub as soon as the code changes
+alwaysApply: true
+---
+
+# Push updates to GitHub
+
+After every completed code change in this project, commit the change and push it to `origin` immediately. The remote is `https://github.com/NeverSMILE0825/Solana-Sniper-Bot.git`.
+
+- Include the files that belong to the change. Leave `.env`, `node_modules/`, `dist/`, and runtime files under `data/` (`*.jsonl`, `*.json`, `*.csv`, `*.log`, `*.txt`, `KILL`) untracked.
+- Write a short commit message that says why the change was made.
+- Push the current branch with `git push`. Use `git push -u origin HEAD` only when the branch has no upstream yet.
+- If the push is rejected, pull and reconcile, then push again. Do not force-push.
+- Do not change git config.

@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sniper desk</title>
+  <style>
+    :root {
+      --bg: #07090c;
+      --panel: #0e1318;
+      --panel-2: #131a21;
+      --line: #24303a;
+      --text: #d7dee6;
+      --muted: #7f8b98;
+      --good: #3ecf8e;
+      --bad: #f07178;
+      --warn: #e0b15a;
+      --info: #7eb6ff;
+      --heat: #ff9f43;
+      --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+    button { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; }
+    .app { height: 100%; display: grid; grid-template-rows: 44px 64px minmax(0, 1fr); gap: 8px; padding: 8px; overflow: hidden; }
+    header, .kpis, .workspace, .panel { min-width: 0; min-height: 0; }
+    header { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    .brand { font-weight: 680; letter-spacing: 0.14em; font-size: 12px; }
+    .pill, .chip { border-radius: 99px; padding: 2px 8px; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
+    .pill { border: 1px solid #245c45; color: var(--good); }
+    .chip { border: 1px solid var(--line); color: var(--info); }
+    .chip.mayhem { color: #c9a0ff; border-color: #4a3a62; }
+    .chip.quote, .chip.hot { color: var(--heat); border-color: #5a3d1d; }
+    .chip.thin { color: var(--muted); }
+    .chip.stale { color: var(--bad); border-color: #5c3034; }
+    .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--muted); flex: none; }
+    .dot.live { background: var(--good); box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.15); }
+    .dot.slow { background: var(--warn); }
+    .dot.dead { background: var(--bad); }
+    .muted { color: var(--muted); }
+    .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mono { font-family: var(--mono); }
+    .good { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); } .info { color: var(--info); }
+    .kpis { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+    .kpi, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    .kpi { padding: 7px 9px; display: flex; flex-direction: column; justify-content: center; }
+    .kpi span, .panel h2 { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 650; }
+    .kpi strong { font-family: var(--mono); font-size: 14px; font-weight: 560; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi em { font-style: normal; color: var(--muted); font-size: 10px; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(280px, 0.82fr); grid-template-rows: minmax(0, 1.4fr) minmax(108px, 0.72fr) minmax(132px, 0.58fr); gap: 8px; }
+    .panel { display: flex; flex-direction: column; overflow: hidden; }
+    .panel h2 { margin: 0; padding: 7px 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .scroll { overflow: auto; min-height: 0; }
+    .market-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(168px, 220px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .market-body > * { min-width: 0; min-height: 0; }
+    .regime { grid-column: 1 / -1; background: var(--panel); }
+    .rates { grid-column: 1; overflow: auto; overflow-x: hidden; border-right: 1px solid var(--line); }
+    .market-mid { grid-column: 2; min-height: 0; overflow: hidden; }
+    #launches { height: 100%; }
+    .rates table, .launch-table { width: 100%; table-layout: fixed; }
+    .launch-table td, .launch-table th { overflow: hidden; text-overflow: ellipsis; }
+    .launch-table td:first-child, .launch-table th:first-child { padding-right: 2px; font-size: 11px; }
+    .rates th, .rates td { padding: 3px 5px; }
+    .regime { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    .regime b { font-size: 13px; }
+    .regime p { margin: 3px 0 0; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #1a232c; white-space: nowrap; }
+    th { position: sticky; top: 0; background: #12181f; color: var(--muted); font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 650; }
+    td.num, th.num { text-align: right; font-family: var(--mono); }
+    tbody tr, .row { cursor: pointer; }
+    tbody tr:hover, .row:hover { background: #172029; }
+    tr.selected, .row.selected { background: #1a2836; }
+    .name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+    .rates table td { padding: 5px 8px; }
+    .bar { height: 5px; background: #1d2832; border-radius: 99px; overflow: hidden; margin-top: 3px; }
+    .bar i { display: block; height: 100%; background: var(--info); }
+    .bar.warn i { background: var(--warn); }
+    .bar.bad i { background: var(--bad); }
+    .bar.good i { background: var(--good); }
+    .bar.heat i { background: var(--heat); }
+    .mix, .hist, .stack { padding: 6px 10px; }
+    .rates button.row, .hist { display: block; width: 100%; text-align: left; }
+    .rates button.row { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 6px; align-items: center; padding: 3px 0; color: inherit; cursor: pointer; }
+    .hist .row { padding: 3px 0; }
+    .row small { color: var(--muted); }
+    .funnel { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; padding: 4px 8px 2px; }
+    .funnel div { min-width: 0; }
+    .funnel b { display: block; font-family: var(--mono); font-size: 12px; }
+    .side { padding: 6px 10px 8px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+    .meters { display: grid; gap: 7px; }
+    .meter { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+    .meter b { font-family: var(--mono); font-size: 11px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+    .stats div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #1a232c; padding: 2px 0; }
+    .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin: 0; }
+    .rules div { display: flex; justify-content: space-between; gap: 8px; }
+    .rules dt { color: var(--muted); }
+    .rules dd { margin: 0; font-family: var(--mono); text-align: right; }
+    h3 { margin: 0; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .halt { border: 1px solid #5c3034; color: var(--bad); border-radius: 6px; padding: 6px 8px; }
+    .foot { grid-column: 1 / -1; display: grid; grid-template-columns: 1.15fr 0.9fr 1fr; gap: 8px; min-height: 0; }
+    .chart { flex: 1; min-height: 0; padding: 4px 8px 0; }
+    .chart svg { width: 100%; height: 100%; display: block; }
+    .sub { padding: 2px 10px 6px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tape { list-style: none; margin: 0; padding: 0; }
+    .tape li { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 8px; padding: 4px 10px; border-bottom: 1px solid #1a232c; cursor: pointer; }
+    .tape li:hover { background: #172029; }
+    .tape time { font-family: var(--mono); color: var(--muted); }
+    .inspector { padding: 8px 12px; }
+    .inspector h4 { margin: 0 0 2px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); }
+    .inspector dl { margin: 8px 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 8px; }
+    .inspector dt { color: var(--muted); }
+    .inspector dd { margin: 0; font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+    .fills { margin: 0; padding-left: 16px; }
+    .fills li { margin: 3px 0; font-family: var(--mono); font-size: 11px; }
+    .empty { padding: 12px; color: var(--muted); }
+    .status { font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; }
+    .legend { display: flex; gap: 10px; }
+    .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 4px; }
+    @media (max-width: 1280px) {
+      .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .app { grid-template-rows: 44px auto minmax(0, 1fr); overflow: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">SNIPER</div>
+      <div class="pill">SIMULATION</div>
+      <div id="regime" class="chip">READING</div>
+      <div id="dot" class="dot" title="Journal freshness"></div>
+      <div id="uptime" class="muted"></div>
+      <div id="clock" class="mono"></div>
+      <div id="log" class="grow muted"></div>
+    </header>
+    <section class="kpis" id="kpis"></section>
+    <div class="workspace">
+      <section class="panel">
+        <h2>Market <span id="market-meta"></span></h2>
+        <div class="market-body">
+          <div id="regime-copy" class="regime"></div>
+          <div id="rates" class="rates"></div>
+          <div id="launches" class="scroll"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Risk and performance</h2>
+        <div id="side" class="side"></div>
+      </section>
+      <section class="panel">
+        <h2>Book <span id="book-meta"></span></h2>
+        <div id="book" class="scroll"></div>
+      </section>
+      <section class="panel">
+        <h2>Inspector</h2>
+        <div id="detail" class="inspector scroll"></div>
+      </section>
+      <div class="foot">
+        <section class="panel">
+          <h2>Closed-trade equity</h2>
+          <div id="equity" class="chart"></div>
+          <div id="equity-sub" class="sub"></div>
+        </section>
+        <section class="panel">
+          <h2>Flow per minute <span class="legend"><span><i style="background:#ff9f43"></i>Creates</span><span><i style="background:#7eb6ff"></i>Trades</span></span></h2>
+          <div id="flow" class="chart"></div>
+          <div id="flow-sub" class="sub"></div>
+        </section>
+        <section class="panel">
+          <h2>Activity</h2>
+          <ul id="tape" class="tape scroll"></ul>
+        </section>
+      </div>
+    </div>
+  </div>
+  <script>
+    const WEEK = 7 * 24 * 60 * 60 * 1000;
+    let pin = { mint: "", key: "" };
+    let reasonFilter = "";
+    let latest = null;
+    let fetchedAt = 0;
+    let deskNow = 0;
+
+    const tone = (value) => String(value).startsWith("-") ? "bad" : String(value).startsWith("+") ? "good" : "";
+    const hold = (sec) => sec >= 3600 ? `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m` : `${Math.floor(sec / 60)}m ${sec % 60}s`;
+    const duration = (ms) => {
+      const s = Math.max(0, Math.floor(Number(ms) / 1000));
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (d) return `${d}d ${h}h ${m}m`;
+      if (h) return `${h}h ${m}m`;
+      return `${m}m ${s % 60}s`;
+    };
+    const rateText = (n) => n == null || !Number.isFinite(Number(n)) ? "—" : Number(n) >= 100 ? Number(n).toFixed(0) : Number(n) >= 10 ? Number(n).toFixed(1) : Number(n).toFixed(2);
+    const pctShare = (n) => n == null ? "—" : `${(n * 100).toFixed(1)}%`;
+    const sol = (lamports) => {
+      const value = BigInt(lamports || 0);
+      const neg = value < 0n;
+      const abs = neg ? -value : value;
+      const whole = abs / 1000000000n;
+      const frac = (abs % 1000000000n).toString().padStart(9, "0").slice(0, 6);
+      const text = `${whole}.${frac}`;
+      return value > 0n ? `+${text}` : neg ? `-${text}` : text;
+    };
+    const plain = (lamports) => sol(lamports).replace("+", "");
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+    const num = (value) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    function paint(id, html) {
+      const el = document.getElementById(id);
+      const top = el.scrollTop;
+      if (el.dataset.sig === html) return;
+      el.dataset.sig = html;
+      el.innerHTML = html;
+      el.scrollTop = top;
+    }
+
+    function meter(label, ratio, text, kind) {
+      const width = Math.max(0, Math.min(100, ratio * 100));
+      return `<div class="meter"><span>${label}</span><div class="bar ${kind || ""}"><i style="width:${width}%"></i></div><b>${text}</b></div>`;
+    }
+
+    function lineChart(series, color, zero) {
+      if (!series.length) return "";
+      const min = Math.min(zero ? 0 : series[0], ...series);
+      const max = Math.max(zero ? 0 : series[0], ...series);
+      const span = max - min || 1;
+      const pts = series.map((value, index) => {
+        const x = series.length === 1 ? 50 : (index / (series.length - 1)) * 100;
+        const y = 8 + (1 - (value - min) / span) * 84;
+        return `${x.toFixed(2)},${y.toFixed(2)}`;
+      });
+      const zeroY = 8 + (1 - ((zero ? 0 : min) - min) / span) * 84;
+      const area = `0,92 ${pts.join(" ")} 100,92`;
+      return `<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <line x1="0" y1="${zeroY.toFixed(2)}" x2="100" y2="${zeroY.toFixed(2)}" stroke="#24303a" stroke-width="0.5" vector-effect="non-scaling-stroke"></line>
+        <polygon points="${area}" fill="${color}" opacity="0.14"></polygon>
+        <polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke"></polyline>
+      </svg>`;
+    }
+
+    function dualChart(flow) {
+      if (!flow.length) return "";
+      const cMax = Math.max(1, ...flow.map((point) => point.creates));
+      const tMax = Math.max(1, ...flow.map((point) => point.trades));
+      const map = (pick, max) => flow.map((point, index) => {
+        const x = flow.length === 1 ? 50 : (index / (flow.length - 1)) * 100;
+        const y = 8 + (1 - pick(point) / max) * 84;
+        return `${x.toFixed(2)},${y.toFixed(2)}`;
+      }).join(" ");
+      return `<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <polyline points="${map((point) => point.creates, cMax)}" fill="none" stroke="#ff9f43" stroke-width="1.6" vector-effect="non-scaling-stroke"></polyline>
+        <polyline points="${map((point) => point.trades, tMax)}" fill="none" stroke="#7eb6ff" stroke-width="1.6" vector-effect="non-scaling-stroke"></polyline>
+      </svg>`;
+    }
+
+    function render(data) {
+      latest = data;
+      fetchedAt = Date.now();
+      const r = data.report;
+      const d = data.desk;
+      deskNow = d.now;
+      const regime = document.getElementById("regime");
+      regime.textContent = d.regime.label.toUpperCase();
+      regime.className = `chip ${d.regime.id}`;
+      const age = d.feed.ageMs;
+      const dot = document.getElementById("dot");
+      dot.className = `dot ${age == null ? "" : age < 20000 ? "live" : age < 90000 ? "slow" : "dead"}`;
+      dot.title = age == null ? "No journal events yet" : `Last journal event ${duration(age)} ago`;
+      document.getElementById("uptime").textContent = `${r.sessionOpen ? "Running" : "Stopped"} · ${duration(r.uptimeMs)} counted`;
+      document.getElementById("log").textContent = data.logLine.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s*/, "");
+      document.getElementById("log").title = data.logLine;
+      const rate = r.winRatePct == null ? "—" : `${Number(r.winRatePct).toFixed(1)}%`;
+      const creates = d.windows.find((row) => row.label === "5m")?.creates;
+      const trades = d.windows.find((row) => row.label === "5m")?.trades;
+      document.getElementById("kpis").innerHTML = [
+        kpi("Mark PnL", `${sol(r.markLamports)}`, "SOL", tone(sol(r.markLamports))),
+        kpi("Realized", `${sol(r.realizedLamports)}`, "SOL", tone(sol(r.realizedLamports))),
+        kpi("Unrealized", `${sol(r.unrealizedLamports)}`, "SOL", tone(sol(r.unrealizedLamports))),
+        kpi("Win rate", rate, `${r.wins}W ${r.losses}L ${r.scratches}F`),
+        kpi("Expectancy", `${sol(r.expectancyLamports)}`, "SOL / close", tone(sol(r.expectancyLamports))),
+        kpi("Profit factor", r.profitFactor == null ? "—" : Number(r.profitFactor).toFixed(2), `median ${sol(r.medianLamports)}`),
+        kpi("Open", String(r.open), `of ${d.rules.maxPositions} slots`),
+        kpi("Drawdown", plain(r.maxDrawdownLamports), "SOL peak to trough"),
+        kpi("Creates / m", rateText(creates), "last 5 minutes"),
+        kpi("Trades / m", rateText(trades), "prints on watched coins"),
+        kpi("Watching", String(d.tracked), `${d.creates} launches seen`),
+        kpi("Skipped", String(r.skipTotal), `${d.sessionSkips} this process`),
+      ].join("");
+      document.getElementById("market-meta").textContent = d.sample15 ? `${d.sample15} decisions in 15m` : "waiting for decisions";
+      paint("rates", rateTable(d) + distPanel(d));
+      document.getElementById("regime-copy").innerHTML = `<b>${esc(d.regime.label)}</b><p>${esc(d.regime.detail)}</p>`;
+      paint("launches", launchTable(d));
+      paint("side", sidePanel(r, d));
+      document.getElementById("book-meta").textContent = r.tokens.length ? `${r.open} open · ${r.closed} closed` : "flat";
+      paint("book", bookTable(r));
+      paint("tape", tapeList(data.activity));
+      drawEquity(r);
+      drawFlow(d);
+      renderDetail();
+      tickClock();
+    }
+
+    function kpi(label, value, hint, className) {
+      return `<article class="kpi"><span>${label}</span><strong class="${className || ""}">${value}</strong><em>${hint}</em></article>`;
+    }
+
+    function rateTable(d) {
+      const head = d.windows.map((row) => `<th class="num">${row.label === "session" ? "run" : row.label}</th>`).join("");
+      const line = (label, pick) => `<tr><td>${label}</td>${d.windows.map((row) => `<td class="num">${rateText(pick(row))}</td>`).join("")}</tr>`;
+      return `<table><thead><tr><th></th>${head}</tr></thead><tbody>${line("New", (row) => row.creates)}${line("Prints", (row) => row.trades)}${line("Grads", (row) => row.completes)}</tbody></table>`;
+    }
+
+    function mixList(d) {
+      const rows = d.mix15.length ? d.mix15 : d.mixSession;
+      const label = d.mix15.length ? "Skip mix · 15m" : "Skip mix · this process";
+      const max = Math.max(1, ...rows.map((row) => row.count));
+      const body = rows.slice(0, 8).map((row) => `
+        <button class="row ${row.reason === reasonFilter ? "selected" : ""}" data-reason="${esc(row.reason)}">
+          <span><span>${esc(row.label)}</span><div class="bar warn"><i style="width:${(row.count / max) * 100}%"></i></div></span>
+          <b class="mono">${row.count}</b>
+        </button>`).join("") || `<div class="empty">No skips in this window.</div>`;
+      return `<div class="muted" style="margin-bottom:4px">${label}${reasonFilter ? " · filter on" : ""}</div>${body}`;
+    }
+
+    function bars(title, rows, extra) {
+      const max = Math.max(1, ...rows.map((row) => row.count), 1);
+      const body = rows.map((row) => `<div class="row"><span>${esc(row.label)}</span><div class="bar"><i style="width:${(row.count / max) * 100}%"></i></div></div>`).join("");
+      return `<div class="hist"><div class="muted">${title}</div>${body}${extra || ""}</div>`;
+    }
+
+    function distPanel(d) {
+      const extra = `<p class="muted">Median progress ${d.medianProgressPct == null ? "—" : `${d.medianProgressPct.toFixed(2)}%`}<br>Median buyers ${d.medianBuyers ?? "—"} · age ${d.medianAgeSec == null ? "—" : `${d.medianAgeSec}s`}</p>`;
+      const note = d.watched15 ? "" : `<p class="muted">No coin has cleared the mayhem and SOL-quote filters in 15 minutes.</p>`;
+      const funnel = `<div class="funnel">
+          <div><small class="muted">Launches</small><b>${d.creates}</b></div>
+          <div><small class="muted">Prints</small><b>${d.trades}</b></div>
+          <div><small class="muted">Grads</small><b>${d.completes}</b></div>
+          <div><small class="muted">Watching</small><b>${d.tracked}</b></div>
+          <div><small class="muted">Simulated</small><b>${d.entered}</b></div>
+          <div><small class="muted">Repeats</small><b>${d.repeats}</b></div>
+          <div><small class="muted">Mayhem</small><b>${pctShare(d.mayhemShare)}</b></div>
+          <div><small class="muted">Non-SOL</small><b>${pctShare(d.nonSolShare)}</b></div>
+          <div><small class="muted">Bundled</small><b>${pctShare(d.bundleShare)}</b></div>
+          <div><small class="muted">Unknown</small><b>${d.unknown}</b></div>
+          <div><small class="muted">Decode</small><b class="${d.failed ? "bad" : ""}">${d.failed}</b></div>
+          <div><small class="muted">Bad lines</small><b class="${d.feed.badLines ? "bad" : ""}">${d.feed.badLines}</b></div>
+        </div>`;
+      return mixList(d) + funnel + bars(`Curve after filters · ${d.watched15}`, d.progress) + bars("Buyers after filters", d.buyers, extra + note);
+    }
+
+    function launchTable(d) {
+      const rows = d.tape.filter((row) => !reasonFilter || row.reason === reasonFilter);
+      const body = rows.slice(0, 40).map((row) => {
+        const key = `launch|${row.ts}|${row.mint}|${row.reason}`;
+        const clock = new Date(row.ts).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        return `<tr data-key="${esc(key)}" data-mint="${esc(row.mint)}" class="${key === pin.key ? "selected" : ""}">
+          <td class="mono">${clock}</td>
+          <td title="${esc(row.name)}"><b>${esc(row.symbol)}</b></td>
+          <td title="${esc(row.label)}">${esc(row.label)}</td>
+          <td class="num">${row.progressPct.toFixed(1)}%</td>
+          <td class="num">${row.buyers}</td>
+        </tr>`;
+      }).join("");
+      return `<table class="launch-table"><thead><tr><th style="width:78px">Time</th><th>Coin</th><th>Decision</th><th class="num" style="width:54px">Curve</th><th class="num" style="width:32px" title="Unique buyers">N</th></tr></thead><tbody>${body || `<tr><td colspan="5" class="muted">No launches in the current filter.</td></tr>`}</tbody></table>`;
+    }
+
+    function sidePanel(r, d) {
+      const rules = d.rules;
+      const lossUsed = d.dailyLamports.startsWith("-") ? -BigInt(d.dailyLamports) : 0n;
+      const lossLimit = BigInt(d.dailyLimitLamports || "1");
+      const uptimeRatio = Math.min(1, r.uptimeMs / (d.uptimeTargetMs || WEEK));
+      const sampleRatio = Math.min(1, r.closed / (d.closedTarget || 30));
+      const avgWin = BigInt(r.averageWinLamports || 0);
+      const avgLoss = BigInt(r.averageLossLamports || 0);
+      const payoff = avgLoss === 0n ? "—" : (Number(avgWin) / Number(-avgLoss)).toFixed(2);
+      const checks = r.unlock.checks.map((check) => meter(check.name.replaceAll("_", " "), check.pass ? 1 : check.name === "uptime" ? uptimeRatio : check.name === "sample" ? sampleRatio : 0, check.pass ? "PASS" : "FAIL", check.pass ? "good" : "bad")).join("");
+      const exits = new Map();
+      for (const token of r.tokens) {
+        if (token.status !== "closed") continue;
+        const reason = token.closeReason || "flat";
+        exits.set(reason, (exits.get(reason) || 0) + 1);
+      }
+      const exitText = [...exits.entries()].map(([reason, count]) => `${reason} ${count}`).join(" · ") || "No closes yet";
+      return `
+        ${d.entriesHalted ? `<div class="halt">Entries halted. Today's marked loss has reached the ${rules.dailyLossSol} SOL limit. Open positions still exit on their own rules.</div>` : ""}
+        ${d.feed.kill ? `<div class="halt">KILL file is present. The bot treats that file as the kill switch.</div>` : ""}
+        <h3>Risk</h3>
+        <div class="meters">
+          ${meter("Positions", r.open / rules.maxPositions, `${r.open} / ${rules.maxPositions}`, r.open >= rules.maxPositions ? "bad" : "")}
+          ${meter("Daily loss", Number(lossUsed) / Number(lossLimit), `${plain(lossUsed.toString())} / ${rules.dailyLossSol}`, lossUsed >= lossLimit ? "bad" : "warn")}
+          ${meter("Uptime gate", uptimeRatio, duration(r.uptimeMs), uptimeRatio >= 1 ? "good" : "")}
+          ${meter("Sample gate", sampleRatio, `${r.closed} / ${d.closedTarget}`, sampleRatio >= 1 ? "good" : "")}
+        </div>
+        <div class="stats">
+          <div><span class="muted">Exposure</span><b class="mono">${plain(d.exposureLamports)} SOL</b></div>
+          <div><span class="muted">Order size</span><b class="mono">${rules.sizeSol} SOL</b></div>
+          <div><span class="muted">Today's mark</span><b class="mono ${tone(sol(d.dailyLamports))}">${sol(d.dailyLamports)}</b></div>
+          <div><span class="muted">Priority fee</span><b class="mono">${plain(r.priorityFeesLamports)} SOL</b></div>
+          <div><span class="muted">Curve fees</span><b class="mono">${plain(r.curveFeesLamports)} SOL</b></div>
+          <div><span class="muted">Live flag</span><b class="${rules.liveFlag ? "warn" : ""}">${rules.liveFlag ? "ON, ignored" : "off"}</b></div>
+        </div>
+        <h3>Performance</h3>
+        <div class="stats">
+          <div><span class="muted">Avg win</span><b class="mono good">${sol(r.averageWinLamports)}</b></div>
+          <div><span class="muted">Avg loss</span><b class="mono bad">${sol(r.averageLossLamports)}</b></div>
+          <div><span class="muted">Payoff</span><b class="mono">${payoff}</b></div>
+          <div><span class="muted">Ex-best</span><b class="mono ${r.expectancyWithoutBestLamports == null ? "" : tone(sol(r.expectancyWithoutBestLamports))}">${r.expectancyWithoutBestLamports == null ? "—" : sol(r.expectancyWithoutBestLamports)}</b></div>
+          <div><span class="muted">Avg hold</span><b class="mono">${hold(Math.round(r.averageHoldSec || 0))}</b></div>
+          <div><span class="muted">Avg MFE</span><b class="mono good">${(r.averageMfeBps / 100).toFixed(2)}%</b></div>
+          <div><span class="muted">Avg MAE</span><b class="mono bad">${(r.averageMaeBps / 100).toFixed(2)}%</b></div>
+          <div><span class="muted">Best</span><b class="mono">${r.best ? `${esc(r.best.symbol)} ${sol(r.best.pnl)}` : "—"}</b></div>
+          <div><span class="muted">Worst</span><b class="mono">${r.worst ? `${esc(r.worst.symbol)} ${sol(r.worst.pnl)}` : "—"}</b></div>
+          <div><span class="muted">Exits</span><b class="mono">${esc(exitText)}</b></div>
+        </div>
+        <h3>Live lock</h3>
+        <div class="meters">${checks}</div>
+        <p class="muted">Passing these checks still does not send a transaction.</p>`;
+    }
+
+    function bookTable(r) {
+      if (!r.tokens.length) {
+        return `<div class="empty">No simulated trades yet. A coin is eligible after ${latest.desk.rules.minAgeSec}s, between ${latest.desk.rules.minProgressPct}% and ${latest.desk.rules.maxProgressPct}% of the curve, with at least ${latest.desk.rules.minUniqueBuyers} buyers. Mayhem coins and non-SOL pairs never enter.</div>`;
+      }
+      const body = r.tokens.map((token) => `
+        <tr data-mint="${esc(token.mint)}" class="${token.mint === pin.mint && !pin.key.startsWith("launch|") && !pin.key.startsWith("act|") ? "selected" : ""}">
+          <td><b>${esc(token.symbol)}</b> <span class="muted name">${esc(token.name)}</span></td>
+          <td class="status">${token.status}</td>
+          <td class="num ${tone(token.markSol)}">${token.markSol}</td>
+          <td class="num ${tone(token.markSol)}">${(token.markBps / 100).toFixed(2)}%</td>
+          <td class="num">${hold(token.holdSec)}</td>
+          <td class="num">${token.spentSol}</td>
+          <td class="num">${token.receivedSol}</td>
+          <td class="num">${token.progressInPct}→${token.progressOutPct}</td>
+          <td class="num">${token.uniqueBuyers}</td>
+          <td class="num">${token.topHolderPct}%</td>
+          <td class="num good">${(token.mfeBps / 100).toFixed(1)}</td>
+          <td class="num bad">${(token.maeBps / 100).toFixed(1)}</td>
+          <td>${esc(token.closeReason || token.exitReasons || "—")}</td>
+        </tr>`).join("");
+      return `<table><thead><tr>
+        <th>Coin</th><th>Status</th><th class="num">Mark</th><th class="num">%</th><th class="num">Hold</th>
+        <th class="num">Spent</th><th class="num">Out</th><th class="num">Curve</th><th class="num">Buyers</th>
+        <th class="num">Holder</th><th class="num">MFE</th><th class="num">MAE</th><th>Exit</th>
+      </tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function tapeList(activity) {
+      return activity.slice(0, 24).map((item) => {
+        const key = `act|${item.ts}|${item.mint}|${item.kind}|${item.title}`;
+        return `<li data-key="${esc(key)}" data-mint="${esc(item.mint)}" class="${item.tone}${key === pin.key ? " selected" : ""}">
+          <time>${new Date(item.ts).toLocaleTimeString()}</time>
+          <div><b>${esc(item.title)}</b><div class="muted">${esc(item.detail)}</div></div>
+        </li>`;
+      }).join("") || `<li class="muted">Waiting for journal events</li>`;
+    }
+
+    function drawEquity(r) {
+      const host = document.getElementById("equity");
+      const points = r.equity.map((point) => num(point.pnl) / 1e9);
+      host.innerHTML = points.length ? lineChart(points, "#7eb6ff", true) : `<div class="empty">Equity starts when the first simulated trade closes.</div>`;
+      const days = r.daily.slice(-6).map((day) => `${day.date.slice(5)} ${sol(day.pnl)}`).join("   ");
+      document.getElementById("equity-sub").textContent = `${days || "No closed days"} · max drawdown ${plain(r.maxDrawdownLamports)} SOL · profit factor ${r.profitFactor == null ? "—" : Number(r.profitFactor).toFixed(2)}`;
+    }
+
+    function drawFlow(d) {
+      const host = document.getElementById("flow");
+      host.innerHTML = d.flow.length ? dualChart(d.flow) : `<div class="empty">Flow appears after two heartbeats, about a minute apart.</div>`;
+      const last = d.flow[d.flow.length - 1];
+      const age = d.feed.ageMs == null ? "no events" : `journal ${duration(d.feed.ageMs)} ago`;
+      document.getElementById("flow-sub").textContent = last
+        ? `Last minute ${rateText(last.creates)} creates · ${rateText(last.trades)} trades · ${last.tracked} watched · ${age} · ${(d.feed.journalBytes / 1024).toFixed(0)} KB`
+        : age;
+    }
+
+    function renderDetail() {
+      const host = document.getElementById("detail");
+      const r = latest?.report;
+      const d = latest?.desk;
+      if (!r || !d) return;
+      const token = pin.mint ? r.tokens.find((row) => row.mint === pin.mint) : null;
+      if (token && !pin.key.startsWith("launch|") && !pin.key.startsWith("act|")) {
+        host.innerHTML = tokenCard(token);
+        return;
+      }
+      if (pin.key.startsWith("launch|")) {
+        const row = d.tape.find((item) => `launch|${item.ts}|${item.mint}|${item.reason}` === pin.key);
+        if (row) {
+          host.innerHTML = `<h4>${esc(row.symbol)} <span class="muted">${esc(row.name)}</span></h4>
+            <div class="warn">${esc(row.label)}</div>
+            <dl>
+              <dt>Mint</dt><dd>${esc(row.mint)}</dd>
+              <dt>When</dt><dd>${esc(new Date(row.ts).toLocaleString())}</dd>
+              <dt>Curve</dt><dd>${row.progressPct.toFixed(2)}%</dd>
+              <dt>Buyers</dt><dd>${row.buyers}</dd>
+              <dt>Age</dt><dd>${row.ageSec}s</dd>
+              <dt>Rule</dt><dd>${esc(row.reason)}</dd>
+            </dl>
+            <p class="muted">Skipped coins are not in the book. Wallet PnL is only computed after a simulated fill.</p>`;
+          return;
+        }
+      }
+      if (pin.key.startsWith("act|")) {
+        const item = latest.activity.find((entry) => `act|${entry.ts}|${entry.mint}|${entry.kind}|${entry.title}` === pin.key);
+        if (item) {
+          const linked = item.mint ? r.tokens.find((row) => row.mint === item.mint) : null;
+          host.innerHTML = `<h4 class="${item.tone}">${esc(item.title)}</h4><p>${esc(item.detail)}</p>
+            <dl><dt>When</dt><dd>${esc(new Date(item.ts).toLocaleString())}</dd><dt>Mint</dt><dd>${item.mint ? esc(item.mint) : "—"}</dd></dl>
+            ${linked ? tokenCard(linked) : ""}`;
+          return;
+        }
+      }
+      const rules = d.rules;
+      const checks = r.unlock.checks.map((check) => `<dt>${esc(check.name.replaceAll("_", " "))}</dt><dd class="${check.pass ? "good" : "bad"}">${esc(check.detail)}</dd>`).join("");
+      host.innerHTML = `<h4>Rules and mark</h4>
+        <p class="muted">Wallet PnL is SOL out minus SOL in. Curve fees are already inside the fill. An open mark is a full sell on the shadow curve, minus one more priority fee. Creates are every new coin. Prints are trades on coins still in the watch book.</p>
+        <div class="rules">
+          <div><dt>Age</dt><dd>${rules.minAgeSec}s – ${Math.round(rules.maxWatchSec / 60)}m</dd></div>
+          <div><dt>Curve</dt><dd>${rules.minProgressPct}% – ${rules.maxProgressPct}%</dd></div>
+          <div><dt>Buyers</dt><dd>≥ ${rules.minUniqueBuyers}</dd></div>
+          <div><dt>Top buyer</dt><dd>≤ ${rules.maxTopBuyerPct}%</dd></div>
+          <div><dt>Top holder</dt><dd>≤ ${rules.maxTopHolderPct}%</dd></div>
+          <div><dt>Bundle</dt><dd>≥ ${rules.bundleNonCreatorBuyers} same slot</dd></div>
+          <div><dt>Impact</dt><dd>≤ ${rules.maxImpactPct}%</dd></div>
+          <div><dt>Round trip</dt><dd>≤ ${rules.maxRoundTripPct}%</dd></div>
+          <div><dt>Fill</dt><dd>${rules.fillDelaySlots} slots / ${rules.fillTimeoutMs}ms</dd></div>
+          <div><dt>Stop</dt><dd>−${rules.stopPct}%</dd></div>
+          <div><dt>TP1</dt><dd>+${rules.tp1Pct}% / ${rules.tp1SellPct}%</dd></div>
+          <div><dt>TP2</dt><dd>+${rules.tp2Pct}% / ${rules.tp2SellPct}%</dd></div>
+          <div><dt>Trail</dt><dd>${rules.trailPct}% off peak</dd></div>
+          <div><dt>Time stop</dt><dd>${Math.round(rules.maxHoldSec / 60)}m</dd></div>
+          <div><dt>Shock</dt><dd>${rules.shockPct}% of curve</dd></div>
+          <div><dt>Graduate</dt><dd>exit ${rules.graduationExitPct}%</dd></div>
+          <div><dt>Fee</dt><dd>${rules.protocolFeePct}% + ${rules.creatorFeePct}%</dd></div>
+        </div>
+        <h3 style="margin-top:8px">Live lock</h3>
+        <dl>${checks}</dl>`;
+    }
+
+    function tokenCard(token) {
+      const fills = token.fills ? token.fills.split(" | ") : [];
+      return `<h4>${esc(token.symbol)} <span class="muted">${esc(token.name)}</span></h4>
+        <div class="${tone(token.markSol)}">${token.markSol} SOL · ${(token.markBps / 100).toFixed(2)}%</div>
+        <dl>
+          <dt>Mint</dt><dd>${esc(token.mint)}</dd>
+          <dt>Creator</dt><dd>${esc(token.creator)}</dd>
+          <dt>Status</dt><dd>${token.status}</dd>
+          <dt>Opened</dt><dd>${esc(token.openedAt.replace("T", " ").replace(".000Z", " UTC"))}</dd>
+          <dt>Closed</dt><dd>${token.closedAt ? esc(token.closedAt.replace("T", " ").replace(".000Z", " UTC")) : "still open"}</dd>
+          <dt>Hold</dt><dd>${hold(token.holdSec)}</dd>
+          <dt>Spent</dt><dd>${token.spentSol} SOL</dd>
+          <dt>Received</dt><dd>${token.receivedSol} SOL</dd>
+          <dt>Cash PnL</dt><dd class="${tone(token.walletPnlSol)}">${token.walletPnlSol} SOL</dd>
+          <dt>Open PnL</dt><dd class="${tone(token.unrealizedSol)}">${token.unrealizedSol} SOL</dd>
+          <dt>Curve fee</dt><dd>${token.curveFeeSol} SOL</dd>
+          <dt>Priority</dt><dd>${token.priorityFeeSol} SOL</dd>
+          <dt>Entry</dt><dd>${Number(token.entryPriceSol).toExponential(4)}</dd>
+          <dt>Signal</dt><dd>${Number(token.signalPriceSol).toExponential(4)}</dd>
+          <dt>Slippage</dt><dd>${(token.entrySlippageBps / 100).toFixed(2)}%</dd>
+          <dt>Exit VWAP</dt><dd>${token.exitVwapSol == null ? "—" : Number(token.exitVwapSol).toExponential(4)}</dd>
+          <dt>MFE / MAE</dt><dd>${(token.mfeBps / 100).toFixed(2)}% / ${(token.maeBps / 100).toFixed(2)}%</dd>
+          <dt>Curve</dt><dd>${token.progressInPct}% → ${token.progressOutPct}%</dd>
+          <dt>Buyers</dt><dd>${token.uniqueBuyers}</dd>
+          <dt>Top holder</dt><dd>${token.topHolderPct}%</dd>
+          <dt>Fee</dt><dd>${(token.feeBps / 100).toFixed(2)}% · ${token.feeKnown ? "seen on chain" : "documented default"}</dd>
+          <dt>Quote</dt><dd>${esc(token.quoteMint)}</dd>
+          <dt>Exits</dt><dd>${esc(token.exitReasons || "—")}</dd>
+          <dt>Close</dt><dd>${esc(token.closeReason || "—")}</dd>
+        </dl>
+        <div class="muted">Fills</div>
+        <ul class="fills">${fills.map((fill) => `<li>${esc(fill)}</li>`).join("") || "<li>None</li>"}</ul>`;
+    }
+
+    function tickClock() {
+      if (!deskNow) return;
+      document.getElementById("clock").textContent = new Date(deskNow + (Date.now() - fetchedAt)).toLocaleTimeString();
+    }
+
+    document.body.addEventListener("click", (event) => {
+      const reason = event.target.closest("[data-reason]");
+      if (reason) {
+        reasonFilter = reasonFilter === reason.dataset.reason ? "" : reason.dataset.reason;
+        if (latest) render(latest);
+        return;
+      }
+      const row = event.target.closest("[data-key], tr[data-mint]");
+      if (!row || !row.closest("#book, #launches, #tape")) return;
+      pin = { mint: row.dataset.mint || "", key: row.dataset.key || "" };
+      if (pin.mint && !pin.key) pin.key = "";
+      renderDetail();
+      document.querySelectorAll("tr.selected, li.selected").forEach((item) => item.classList.remove("selected"));
+      if (pin.key) document.querySelectorAll(`[data-key="${CSS.escape(pin.key)}"]`).forEach((item) => item.classList.add("selected"));
+      else if (pin.mint) document.querySelectorAll(`#book tr[data-mint="${CSS.escape(pin.mint)}"]`).forEach((item) => item.classList.add("selected"));
+    });
+
+    async function tick() {
+      try {
+        const response = await fetch("/api/snapshot", { cache: "no-store" });
+        const data = await response.json();
+        if (data.error) throw new Error(data.error);
+        render(data);
+      } catch (error) {
+        document.getElementById("log").textContent = error instanceof Error ? error.message : "Dashboard lost the local snapshot feed.";
+      }
+    }
+    tick();
+    setInterval(tick, 2000);
+    setInterval(tickClock, 1000);
+  </script>
+</body>
+</html>

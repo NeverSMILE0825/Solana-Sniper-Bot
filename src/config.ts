@@ -1,0 +1,195 @@
+import fs from "node:fs";
+import path from "node:path";
+import dotenv from "dotenv";
+import type { Position, Reserves } from "./types.js";
+
+dotenv.config({ quiet: true });
+
+export interface Paths {
+  data: string;
+  journal: string;
+  reportJson: string;
+  reportTxt: string;
+  tradesCsv: string;
+  log: string;
+  kill: string;
+}
+
+export interface Config {
+  rpcUrl: string;
+  wsUrl?: string;
+  liveFlag: boolean;
+  simSizeLamports: bigint;
+  dailyLossLamports: bigint;
+  priorityFeeLamports: bigint;
+  maxPositions: number;
+  minAgeSec: number;
+  maxWatchSec: number;
+  minProgressBps: number;
+  maxProgressBps: number;
+  graduationExitBps: number;
+  minUniqueBuyers: number;
+  maxTopBuyerBps: number;
+  maxTopHolderBps: number;
+  bundleNonCreatorBuyers: number;
+  maxPriceImpactBps: number;
+  maxRoundTripLossBps: number;
+  fillDelaySlots: number;
+  fillTimeoutMs: number;
+  stopLossBps: number;
+  tp1Bps: number;
+  tp1SellBps: number;
+  tp2Bps: number;
+  tp2SellBps: number;
+  trailBps: number;
+  maxHoldSec: number;
+  emergencySellBps: number;
+  defaultProtocolFeeBps: number;
+  defaultCreatorFeeBps: number;
+  logSilenceMs: number;
+  paths: Paths;
+}
+
+/** The live gate is fixed. A shorter trial cannot unlock it. */
+export const MIN_SIM_UPTIME_MS = 7 * 24 * 60 * 60 * 1000;
+export const MIN_CLOSED_TRADES = 30;
+
+export function dataPaths(root = process.cwd()): Paths {
+  const data = path.join(root, "data");
+  return {
+    data,
+    journal: path.join(data, "journal.jsonl"),
+    reportJson: path.join(data, "report.json"),
+    reportTxt: path.join(data, "report.txt"),
+    tradesCsv: path.join(data, "trades.csv"),
+    log: path.join(data, "bot.log"),
+    kill: path.join(data, "KILL"),
+  };
+}
+
+function num(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw == null || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${name} must be a non-negative number`);
+  }
+  return value;
+}
+
+function solLamports(name: string, fallbackSol: number): bigint {
+  return BigInt(Math.round(num(name, fallbackSol) * 1_000_000_000));
+}
+
+function pctBps(name: string, fallbackPct: number): number {
+  return Math.round(num(name, fallbackPct) * 100);
+}
+
+export function loadConfig(options: { requireRpc: boolean }): Config {
+  const rpcUrl = process.env.RPC_URL?.trim() ?? "";
+  if (options.requireRpc && rpcUrl === "") {
+    throw new Error(
+      "RPC_URL is missing. Copy .env.example to .env and set a websocket-capable Solana RPC.",
+    );
+  }
+  const ws = process.env.WS_URL?.trim();
+  const paths = dataPaths();
+  return {
+    rpcUrl,
+    wsUrl: ws ? ws : undefined,
+    liveFlag: (process.env.LIVE ?? "false").toLowerCase() === "true",
+    simSizeLamports: solLamports("SIM_SIZE_SOL", 0.05),
+    dailyLossLamports: solLamports("DAILY_LOSS_SOL", 0.1),
+    priorityFeeLamports: solLamports("PRIORITY_FEE_SOL", 0.0001),
+    maxPositions: Math.max(1, Math.round(num("MAX_POSITIONS", 2))),
+    minAgeSec: num("MIN_AGE_SEC", 60),
+    maxWatchSec: num("MAX_WATCH_SEC", 1200),
+    minProgressBps: pctBps("MIN_PROGRESS_PCT", 15),
+    maxProgressBps: pctBps("MAX_PROGRESS_PCT", 70),
+    graduationExitBps: pctBps("GRADUATION_EXIT_PCT", 85),
+    minUniqueBuyers: Math.round(num("MIN_UNIQUE_BUYERS", 8)),
+    maxTopBuyerBps: pctBps("MAX_TOP_BUYER_PCT", 40),
+    maxTopHolderBps: pctBps("MAX_TOP_HOLDER_PCT", 10),
+    bundleNonCreatorBuyers: Math.max(1, Math.round(num("BUNDLE_NON_CREATOR_BUYERS", 2))),
+    maxPriceImpactBps: pctBps("MAX_PRICE_IMPACT_PCT", 3),
+    maxRoundTripLossBps: pctBps("MAX_ROUND_TRIP_LOSS_PCT", 6),
+    fillDelaySlots: Math.max(1, Math.round(num("FILL_DELAY_SLOTS", 2))),
+    fillTimeoutMs: Math.max(500, Math.round(num("FILL_TIMEOUT_MS", 3000))),
+    stopLossBps: pctBps("STOP_LOSS_PCT", 15),
+    tp1Bps: pctBps("TP1_PCT", 25),
+    tp1SellBps: pctBps("TP1_SELL_PCT", 50),
+    tp2Bps: pctBps("TP2_PCT", 50),
+    tp2SellBps: pctBps("TP2_SELL_PCT", 30),
+    trailBps: pctBps("TRAIL_PCT", 10),
+    maxHoldSec: num("MAX_HOLD_SEC", 900),
+    emergencySellBps: pctBps("EMERGENCY_SELL_PCT", 20),
+    defaultProtocolFeeBps: Math.round(num("PROTOCOL_FEE_BPS", 95)),
+    defaultCreatorFeeBps: Math.round(num("CREATOR_FEE_BPS", 30)),
+    logSilenceMs: Math.round(num("LOG_SILENCE_MS", 60_000)),
+    paths,
+  };
+}
+
+export function ensureDataDir(paths: Paths): void {
+  fs.mkdirSync(paths.data, { recursive: true });
+}
+
+export function cloneReserves(reserves: Reserves): Reserves {
+  return { ...reserves };
+}
+
+export function walletPnl(position: Pick<Position, "quoteSpent" | "quoteReceived" | "priorityFees">): bigint {
+  return position.quoteReceived - position.quoteSpent - position.priorityFees;
+}
+
+export function liquidationPnl(
+  position: Pick<Position, "quoteSpent" | "quoteReceived" | "priorityFees">,
+  netOut: bigint,
+  extraPriority: bigint,
+): bigint {
+  return position.quoteReceived + netOut - position.quoteSpent - position.priorityFees - extraPriority;
+}
+
+export function pnlBps(profit: bigint, cost: bigint): number {
+  if (cost <= 0n) return 0;
+  return Number((profit * 10_000n) / cost);
+}
+
+export function formatSol(lamports: bigint, digits = 6): string {
+  const negative = lamports < 0n;
+  const abs = negative ? -lamports : lamports;
+  const whole = abs / 1_000_000_000n;
+  const frac = (abs % 1_000_000_000n).toString().padStart(9, "0").slice(0, digits);
+  return `${negative ? "-" : ""}${whole.toString()}.${frac}`;
+}
+
+export function formatSignedSol(lamports: bigint, digits = 6): string {
+  const text = formatSol(lamports, digits);
+  return lamports > 0n ? `+${text}` : text;
+}
+
+export function formatPctFromBps(bps: number): string {
+  const sign = bps > 0 ? "+" : "";
+  return `${sign}${(bps / 100).toFixed(2)}%`;
+}
+
+export function formatDuration(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(safe / 86_400);
+  const hours = Math.floor((safe % 86_400) / 3_600);
+  const minutes = Math.floor((safe % 3_600) / 60);
+  const seconds = safe % 60;
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m ${seconds}s`;
+}
+
+export function utcDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export function csvCell(value: string | number | boolean): string {
+  const text = String(value);
+  if (/[",\n\r]/.test(text)) return `"${text.replaceAll('"', '""')}"`;
+  return text;
+}
