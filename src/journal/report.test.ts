@@ -65,6 +65,12 @@ test("wallet PnL is cash out minus cash in, and the live gate ignores one lucky 
     progressBps: 2_000,
     topHolderBps: 400,
     source: "delayed_trade",
+    confidence: 62,
+    confidenceNotes: "base+50 mayhem+12",
+    upFromCreateBps: 700,
+    consecutiveBuys: 3,
+    sellToBuyBps: 1_200,
+    buyQuoteLamports: 1_000_000_000n,
   });
   assert.ok(position);
   assert.equal(applySellFill(position, position.tokensRemaining, "stop", 100_000n, "delayed_trade", 20, 2_000), true);
@@ -130,6 +136,14 @@ function fake(pnl: bigint, index: number): Position {
     peakPriceSol: 1,
     tp1Done: false,
     tp2Done: false,
+    tp3Done: false,
+    defenseStage: 0,
+    confidence: 50,
+    confidenceNotes: "base+50",
+    upFromCreateBps: 0,
+    consecutiveBuys: 0,
+    sellToBuyBps: 0,
+    buyQuoteLamports: 0n,
     exitReasons: [],
     closeReason: "stop",
     fills: [],

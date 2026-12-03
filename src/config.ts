@@ -56,6 +56,7 @@ export interface Config {
   maxChaseBps: number;
   scratchAfterSec: number;
   scratchBelowBps: number;
+  scaleOut: boolean;
   defaultProtocolFeeBps: number;
   defaultCreatorFeeBps: number;
   logSilenceMs: number;
@@ -148,6 +149,7 @@ export function loadConfig(options: { requireRpc: boolean }): Config {
     maxChaseBps: pctBps("MAX_CHASE_PCT", profile.maxChasePct),
     scratchAfterSec: num("SCRATCH_AFTER_SEC", profile.scratchAfterSec),
     scratchBelowBps: pctBps("SCRATCH_BELOW_PCT", profile.scratchBelowPct),
+    scaleOut: profile.scaleOut,
     defaultProtocolFeeBps: Math.round(num("PROTOCOL_FEE_BPS", 95)),
     defaultCreatorFeeBps: Math.round(num("CREATOR_FEE_BPS", 30)),
     logSilenceMs: Math.round(num("LOG_SILENCE_MS", 60_000)),

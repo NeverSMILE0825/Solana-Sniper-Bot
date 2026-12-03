@@ -13,7 +13,9 @@ test("mode names", () => {
 test("scalping risks more per fill and gets out faster than the conservative profile", () => {
   const conservative = modeProfile("conservative");
   const scalping = modeProfile("scalping");
-  assert.equal(scalping.simSizeSol, 0.1);
+  assert.equal(scalping.simSizeSol, 0.5);
+  assert.equal(scalping.scaleOut, true);
+  assert.equal(conservative.scaleOut, false);
   assert.equal(scalping.allowMayhem, true);
   assert.equal(conservative.allowMayhem, false);
   assert.equal(conservative.scratchAfterSec, 0);

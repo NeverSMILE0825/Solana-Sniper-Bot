@@ -28,6 +28,12 @@ export interface OpenArgs {
   progressBps: number;
   topHolderBps: number;
   source: FillSource;
+  confidence: number;
+  confidenceNotes: string;
+  upFromCreateBps: number;
+  consecutiveBuys: number;
+  sellToBuyBps: number;
+  buyQuoteLamports: bigint;
 }
 
 export function openPosition(args: OpenArgs): Position | null {
@@ -65,6 +71,14 @@ export function openPosition(args: OpenArgs): Position | null {
     peakPriceSol: 0,
     tp1Done: false,
     tp2Done: false,
+    tp3Done: false,
+    defenseStage: 0,
+    confidence: args.confidence,
+    confidenceNotes: args.confidenceNotes,
+    upFromCreateBps: args.upFromCreateBps,
+    consecutiveBuys: args.consecutiveBuys,
+    sellToBuyBps: args.sellToBuyBps,
+    buyQuoteLamports: args.buyQuoteLamports,
     exitReasons: [],
     closeReason: null,
     fills: [
@@ -125,6 +139,11 @@ export function applySellFill(
   position.exitReasons.push(reason);
   if (reason === "tp1") position.tp1Done = true;
   if (reason === "tp2") position.tp2Done = true;
+  if (reason === "tp3") position.tp3Done = true;
+  if (reason === "scratch" || reason === "shock_cut" || reason === "lead_cut" || reason === "dev_cut") {
+    position.defenseStage = Math.max(position.defenseStage, 1);
+  }
+  if (reason === "stop_scale") position.defenseStage = Math.max(position.defenseStage, 2);
   position.fills.push({
     side: "sell",
     reason,

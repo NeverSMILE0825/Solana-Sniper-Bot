@@ -18,7 +18,7 @@ npm run sim
 
 Leave `npm run sim` running. Ctrl+C sells every simulated position on the latest curve and writes the report.
 
-`MODE` in `.env` selects the rule set. `conservative` is the default: age, buyer, and holder gates stay tight, and mayhem coins are skipped. `scalping` papers 0.1 SOL only after a coin is already up from its create price, buyers are still lifting it, and sellers are the smaller side. A fill that is still red after 8 seconds is scratched. It does not read mint authorities or holder lists first, because those account calls overwhelm a public RPC; the trade row says the account check was skipped. Each position and skip is tagged with the mode, so a later report can compare the two. Switching mode means stopping the process and starting it again. The journal keeps both sessions.
+`MODE` in `.env` selects the rule set. `conservative` is the default: age, buyer, and holder gates stay tight, and mayhem coins are skipped. `scalping` papers an average of 0.5 SOL, more when the bid is thick and less when it is thin, and only after a coin is already up from its create price. Sells clip out: a winner keeps a runner, and a loser is reduced before the hard stop. Each open, clip, and close is written to `data/bot.log` with the confidence score. It does not read mint authorities or holder lists first, because those account calls overwhelm a public RPC; the trade row says the account check was skipped. Each position and skip is tagged with the mode, so a later report can compare the two. Switching mode means stopping the process and starting it again. The journal keeps both sessions.
 
 While it is running, open the monitor:
 

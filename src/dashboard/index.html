@@ -405,7 +405,7 @@
         </div>
         <div class="stats">
           <div><span class="muted">Exposure</span><b class="mono">${plain(d.exposureLamports)} SOL</b></div>
-          <div><span class="muted">Order size</span><b class="mono">${rules.sizeSol} SOL</b></div>
+          <div><span class="muted">${rules.scaleOut ? "Average size" : "Order size"}</span><b class="mono">${rules.sizeSol} SOL</b></div>
           <div><span class="muted">Today's mark</span><b class="mono ${tone(sol(d.dailyLamports))}">${sol(d.dailyLamports)}</b></div>
           <div><span class="muted">Priority fee</span><b class="mono">${plain(r.priorityFeesLamports)} SOL</b></div>
           <div><span class="muted">Curve fees</span><b class="mono">${plain(r.curveFeesLamports)} SOL</b></div>
@@ -539,7 +539,8 @@
           <div><dt>Impact</dt><dd>≤ ${rules.maxImpactPct}%</dd></div>
           <div><dt>Round trip</dt><dd>≤ ${rules.maxRoundTripPct}%</dd></div>
           <div><dt>Fill</dt><dd>${rules.fillDelaySlots} slots / ${rules.fillTimeoutMs}ms</dd></div>
-          <div><dt>Stop</dt><dd>−${rules.stopPct}%</dd></div>
+          <div><dt>Size</dt><dd>${rules.scaleOut ? `${rules.sizeSol} SOL average · 0.4× to 2× by confidence` : `${rules.sizeSol} SOL`}</dd></div>
+          <div><dt>Stop</dt><dd>−${rules.stopPct}%${rules.scaleOut ? " after earlier clips" : ""}</dd></div>
           <div><dt>Scratch</dt><dd>${rules.scratchAfterSec > 0 ? `${rules.scratchAfterSec}s if ≤ −${rules.scratchBelowPct}%` : "off"}</dd></div>
           <div><dt>Chase</dt><dd>${rules.maxChasePct < 100 ? `give back above +${rules.maxChasePct}%` : "any"}</dd></div>
           <div><dt>TP1</dt><dd>+${rules.tp1Pct}% / ${rules.tp1SellPct}%</dd></div>
@@ -563,7 +564,8 @@
           <dt>Creator</dt><dd>${esc(token.creator)}</dd>
           <dt>Status</dt><dd>${token.status}</dd>
           <dt>Mode</dt><dd>${esc(token.mode || "conservative")}${token.mayhem ? " · mayhem" : ""}</dd>
-          <dt>Entry context</dt><dd>${token.sameSlotBuyers} same-slot buyers · lead ${token.leadSoldAtEntry ? "already sold" : "still in"}</dd>
+          <dt>Confidence</dt><dd>${token.confidence ?? "—"} · ${esc(token.confidenceNotes || "—")}</dd>
+          <dt>Entry context</dt><dd>${token.sameSlotBuyers} same-slot buyers · lead ${token.leadSoldAtEntry ? "already sold" : "still in"} · up ${token.upFromCreatePct || "—"}% · streak ${token.consecutiveBuys ?? "—"} · sells/buys ${token.sellToBuyPct || "—"}%</dd>
           <dt>Account check</dt><dd>${token.safetyChecked ? "mint and holders" : "skipped"}</dd>
           <dt>Opened</dt><dd>${esc(token.openedAt.replace("T", " ").replace(".000Z", " UTC"))}</dd>
           <dt>Closed</dt><dd>${token.closedAt ? esc(token.closedAt.replace("T", " ").replace(".000Z", " UTC")) : "still open"}</dd>

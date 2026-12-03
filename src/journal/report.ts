@@ -68,6 +68,11 @@ export interface TokenRow {
   sameSlotBuyers: number;
   leadSoldAtEntry: boolean;
   safetyChecked: boolean;
+  confidence: number;
+  confidenceNotes: string;
+  upFromCreatePct: string;
+  consecutiveBuys: number;
+  sellToBuyPct: string;
 }
 
 export interface ReportModel {
@@ -173,6 +178,11 @@ function rowFor(position: Position, now: number, extraPriority: bigint): TokenRo
     sameSlotBuyers: position.sameSlotBuyers,
     leadSoldAtEntry: position.leadSoldAtEntry,
     safetyChecked: position.safetyChecked,
+    confidence: position.confidence,
+    confidenceNotes: position.confidenceNotes,
+    upFromCreatePct: (position.upFromCreateBps / 100).toFixed(2),
+    consecutiveBuys: position.consecutiveBuys,
+    sellToBuyPct: (position.sellToBuyBps / 100).toFixed(2),
   };
 }
 
@@ -299,7 +309,9 @@ function tokenBlock(row: TokenRow): string {
     `  entry price: ${row.entryPriceSol.toExponential(4)} SOL   signal: ${row.signalPriceSol.toExponential(4)}   slippage: ${formatPctFromBps(row.entrySlippageBps)}`,
     `  exit VWAP: ${row.exitVwapSol == null ? "-" : row.exitVwapSol.toExponential(4)} SOL`,
     `  MFE: ${formatPctFromBps(row.mfeBps)}   MAE: ${formatPctFromBps(row.maeBps)}`,
-    `  mode: ${row.mode}   mayhem: ${row.mayhem ? "yes" : "no"}   same-slot buyers: ${row.sameSlotBuyers}   lead sold before entry: ${row.leadSoldAtEntry ? "yes" : "no"}   account check: ${row.safetyChecked ? "yes" : "skipped"}`,
+    `  mode: ${row.mode}   mayhem: ${row.mayhem ? "yes" : "no"}   confidence: ${row.confidence}   ${row.confidenceNotes || "-"}`,
+    `  up from create: ${row.upFromCreatePct}%   buy streak: ${row.consecutiveBuys}   sells/buys: ${row.sellToBuyPct}%`,
+    `  same-slot buyers: ${row.sameSlotBuyers}   lead sold before entry: ${row.leadSoldAtEntry ? "yes" : "no"}   account check: ${row.safetyChecked ? "yes" : "skipped"}`,
     `  progress: ${row.progressInPct}% -> ${row.progressOutPct}%   unique buyers: ${row.uniqueBuyers}   top holder: ${row.topHolderPct}%`,
     `  exits: ${row.exitReasons || "-"}   close: ${row.closeReason || "-"}`,
     `  fills: ${row.fills}`,
@@ -407,6 +419,11 @@ const CSV_HEADER = [
   "same_slot_buyers",
   "lead_sold_at_entry",
   "safety_checked",
+  "confidence",
+  "confidence_notes",
+  "up_from_create_pct",
+  "consecutive_buys",
+  "sell_to_buy_pct",
 ];
 
 export function formatCsv(report: ReportModel): string {
@@ -452,6 +469,11 @@ export function formatCsv(report: ReportModel): string {
         row.sameSlotBuyers,
         row.leadSoldAtEntry,
         row.safetyChecked,
+        row.confidence,
+        row.confidenceNotes,
+        row.upFromCreatePct,
+        row.consecutiveBuys,
+        row.sellToBuyPct,
       ]
         .map((value) => csvCell(value))
         .join(","),

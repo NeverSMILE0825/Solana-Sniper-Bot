@@ -6,6 +6,7 @@ import {
   formatDuration,
   formatPctFromBps,
   formatSignedSol,
+  formatSol,
   liquidationPnl,
   pnlBps,
   utcDay,
@@ -24,6 +25,7 @@ import { decodeBondingCurve, parseProgramLogs, type CreateEvent, type CurveAccou
 import { entryAllowed } from "./risk/limits.js";
 import { assessGate, topBuyerShareBps, type GateInput } from "./strategy/gates.js";
 import { nextExit } from "./strategy/exit.js";
+import { scoreEntry, sizeLamports } from "./strategy/size.js";
 import type { FillSource, Position, Reserves, RunStats } from "./types.js";
 
 interface Tracked {
@@ -64,6 +66,9 @@ interface Tracked {
     scheduledAt: number;
     topHolderBps: number;
     safetyChecked: boolean;
+    spendLamports: bigint;
+    confidence: number;
+    confidenceNotes: string;
   } | null;
 }
 
@@ -150,6 +155,12 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
     return pnl;
   }
 
+  function logDecision(position: Position, action: string, detail: string): void {
+    log(
+      `${action} ${position.symbol || position.mint} spent=${formatSol(position.quoteSpent)} conf=${position.confidence} [${position.confidenceNotes}] ${detail} mfe=${formatPctFromBps(position.mfeBps)} mae=${formatPctFromBps(position.maeBps)} buyers=${position.uniqueBuyersAtEntry} up=${(position.upFromCreateBps / 100).toFixed(1)}% streak=${position.consecutiveBuys} sell/buy=${(position.sellToBuyBps / 100).toFixed(0)}% mayhem=${position.mayhem ? "yes" : "no"} progress=${(position.progressInBps / 100).toFixed(1)}%`,
+    );
+  }
+
   function openMark(position: Position): bigint {
     if (position.tokensRemaining <= 0n) return walletPnl(position);
     const sold = quoteSell(position.shadow, position.tokensRemaining, {
@@ -157,6 +168,37 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       creator: position.feeCreatorBps,
     });
     return liquidationPnl(position, sold?.net ?? 0n, BigInt(cfg.priorityFeeLamports));
+  }
+
+  function upFromCreateBps(token: Tracked): number {
+    if (token.createPriceSol <= 0) return 0;
+    return Math.round((spotPriceSol(token.reserves, token.decimals) / token.createPriceSol - 1) * 10_000);
+  }
+
+  function sellToBuyBps(token: Tracked): number {
+    if (token.buyQuote <= 0n) return 10_000;
+    return Number((token.sellQuote * 10_000n) / token.buyQuote);
+  }
+
+  function fitSpend(token: Tracked, want: bigint): bigint | null {
+    const floor = (cfg.simSizeLamports * 2n) / 5n;
+    const candidates = [want, (want * 7n) / 10n, want / 2n, floor];
+    const seen = new Set<string>();
+    for (const spend of candidates) {
+      if (spend < floor) continue;
+      const key = spend.toString();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const round = simulateRoundTrip(
+        token.reserves,
+        spend,
+        feeOf(token),
+        cfg.maxPriceImpactBps,
+        cfg.maxRoundTripLossBps,
+      );
+      if (round.ok) return spend;
+    }
+    return null;
   }
 
   function leadBuyer(token: Tracked): string | null {
@@ -231,7 +273,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
   function evaluate(position: Position, token: Tracked, slot: number, shock: boolean, source: FillSource): void {
     let shockLeft = shock;
     let changed = false;
-    for (let step = 0; step < 4 && position.status === "open"; step += 1) {
+    for (let step = 0; step < 6 && position.status === "open"; step += 1) {
       const spot = spotPriceSol(position.shadow, position.decimals);
       if (spot > position.peakPriceSol) position.peakPriceSol = spot;
       const mark = openMark(position);
@@ -244,6 +286,8 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
           openedAt: position.openedAt,
           tp1Done: position.tp1Done,
           tp2Done: position.tp2Done,
+          tp3Done: position.tp3Done,
+          defenseStage: position.defenseStage,
           peakPriceSol: position.peakPriceSol,
           pnlBps: bps,
           spotPriceSol: spot,
@@ -284,16 +328,22 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       if (!sold) {
         if (decision.kind === "sell_all") forceClose(position, "unsellable", Date.now());
         changed = true;
+        logDecision(position, "UNSELLABLE", decision.reason);
         break;
       }
       changed = true;
+      const clip = decision.kind === "sell_all" ? 10_000 : decision.bps;
+      const remainPct = position.tokensBought > 0n ? Number((position.tokensRemaining * 10_000n) / position.tokensBought) / 100 : 0;
       if (position.tokensRemaining === 0n) {
         const pnl = walletPnl(position);
-        log(
-          `CLOSED ${position.symbol || position.mint} ${formatSignedSol(pnl)} SOL (${formatPctFromBps(pnlBps(pnl, position.quoteSpent))}) ${position.closeReason}`,
+        logDecision(
+          position,
+          "CLOSED",
+          `${formatSignedSol(pnl)} SOL (${formatPctFromBps(pnlBps(pnl, position.quoteSpent))}) ${position.closeReason} clip=${(clip / 100).toFixed(0)}% left=0% hold=${Math.round((Date.now() - position.openedAt) / 1000)}s`,
         );
         break;
       }
+      logDecision(position, "SELL", `${decision.reason} clip=${(clip / 100).toFixed(0)}% left=${remainPct.toFixed(0)}% mark=${formatPctFromBps(bps)}`);
     }
     if (changed) journal.position(position);
   }
@@ -325,6 +375,22 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
         return;
       }
     }
+    let spend = pending.spendLamports;
+    if (cfg.scaleOut) {
+      const fitted = fitSpend(token, spend);
+      if (fitted == null) {
+        token.pending = null;
+        token.phase = "watch";
+        token.nextCheckAt = Date.now() + 5_000;
+        return;
+      }
+      if (fitted < spend) {
+        log(
+          `SIZE ${token.symbol || token.mint} fill stepped ${formatSol(spend)} -> ${formatSol(fitted)} SOL conf=${pending.confidence}`,
+        );
+        spend = fitted;
+      }
+    }
     const lead = leadBuyer(token);
     const position = openPosition({
       mode: cfg.mode,
@@ -341,7 +407,7 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       bondingCurve: token.bondingCurve,
       initialRealToken: token.initialRealToken,
       chain: token.reserves,
-      spendable: cfg.simSizeLamports,
+      spendable: spend,
       fee: feeOf(token),
       feeKnown: token.feeKnown,
       priorityFee: BigInt(cfg.priorityFeeLamports),
@@ -352,6 +418,12 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       progressBps: token.progress,
       topHolderBps: pending.topHolderBps,
       source,
+      confidence: pending.confidence,
+      confidenceNotes: pending.confidenceNotes,
+      upFromCreateBps: upFromCreateBps(token),
+      consecutiveBuys: token.consecutiveBuys,
+      sellToBuyBps: sellToBuyBps(token),
+      buyQuoteLamports: token.buyQuote,
     });
     token.pending = null;
     if (!position) {
@@ -366,8 +438,10 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
     position.maeBps = Math.min(0, bps);
     positions.set(position.mint, position);
     journal.position(position);
-    log(
-      `OPEN ${position.symbol || position.mint} spent ${formatSignedSol(position.quoteSpent)} SOL at progress ${(token.progress / 100).toFixed(1)}%`,
+    logDecision(
+      position,
+      "OPEN",
+      `slip=${formatPctFromBps(position.entrySlippageBps)} slotBuyers=${position.sameSlotBuyers}`,
     );
   }
 
@@ -393,16 +467,27 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       return;
     }
     if (cfg.mode === "scalping") {
-      const round = simulateRoundTrip(
-        token.reserves,
-        cfg.simSizeLamports,
-        feeOf(token),
-        cfg.maxPriceImpactBps,
-        cfg.maxRoundTripLossBps,
-      );
-      if (!round.ok) {
-        reject(token, round.reason);
+      const scored = scoreEntry({
+        mayhem: token.mayhem,
+        uniqueBuyers: token.buyers.size,
+        upFromCreateBps: upFromCreateBps(token),
+        consecutiveBuys: token.consecutiveBuys,
+        buyQuote: token.buyQuote,
+        sellQuote: token.sellQuote,
+        sameSlotBuyers: token.sameSlotBuyers.size,
+        topBuyerShareBps: topBuyerShareBps(token.buyVolume.values(), token.uncountedBuyVolume),
+        progressBps: token.progress,
+      });
+      const want = sizeLamports(cfg.simSizeLamports, scored.confidence);
+      const spend = fitSpend(token, want);
+      if (spend == null) {
+        reject(token, "round_trip");
         return;
+      }
+      if (spend !== want) {
+        log(
+          `SIZE ${token.symbol || token.mint} wanted ${formatSol(want)} SOL, curve fits ${formatSol(spend)} SOL conf=${scored.confidence} [${scored.notes}]`,
+        );
       }
       token.phase = "pending";
       token.pending = {
@@ -411,6 +496,9 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
         scheduledAt: Date.now(),
         topHolderBps: 0,
         safetyChecked: false,
+        spendLamports: spend,
+        confidence: scored.confidence,
+        confidenceNotes: scored.notes,
       };
       return;
     }
@@ -467,6 +555,9 @@ export function runBot(cfg: Config): { stopped: Promise<void>; stop: (reason: st
       scheduledAt: Date.now(),
       topHolderBps: inspection.topHolderBps,
       safetyChecked: true,
+      spendLamports: cfg.simSizeLamports,
+      confidence: 50,
+      confidenceNotes: "fixed",
     };
   }
 

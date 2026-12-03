@@ -57,6 +57,16 @@ export interface Position {
   peakPriceSol: number;
   tp1Done: boolean;
   tp2Done: boolean;
+  tp3Done: boolean;
+  /** 0 = full size, 1 = first defensive clip done, 2 = second clip done. */
+  defenseStage: number;
+  /** 0–100. 50 spends the average size. */
+  confidence: number;
+  confidenceNotes: string;
+  upFromCreateBps: number;
+  consecutiveBuys: number;
+  sellToBuyBps: number;
+  buyQuoteLamports: bigint;
   exitReasons: string[];
   closeReason: string | null;
   fills: Fill[];
